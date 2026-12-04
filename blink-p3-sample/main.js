@@ -1,0 +1,341 @@
+// main.js — STUDENT FILE. Loads a model and its texture, then draws it every frame.
+//
+// Read this file top to bottom: main() runs the startup steps in order,
+// loadModel() shows how we wait for files, and render() draws one frame.
+//
+// Each frame now has three steps:
+//   1. Shadow pass: draw the ship + satellite from the sun into the shadow map.
+//   2. Main pass:   draw them from the camera with Blinn-Phong lighting and shadows.
+//   3. Sky:         fill the remaining background with stars (and the sun's glow).
+
+import { parseOBJ } from './obj-loader.js';
+import {
+  loadText, loadImage, showError, getWebGL2Context, resizeCanvasToDisplaySize,
+  createProgram, getUniforms, createAttributeBuffer, createIndexBuffer, createTexture,
+  OrbitCamera,
+} from './helpers.js';
+import { Skybox } from './skybox.js';
+import { ShadowMap } from './shadows.js';
+
+const { mat3, mat4, vec3 } = glMatrix;
+
+// -----------------------------------------------------------------------------
+// Settings
+// -----------------------------------------------------------------------------
+
+// Each entry in the model dropdown (index.html) must have a matching key here.
+const MODELS = {
+  ship:   { obj: 'models/cube.obj',   texture: 'models/hull_panels.png' }, // placeholder ship
+  spot:   { obj: 'models/spot.obj',   texture: 'models/spot_texture.png' },
+  teapot: { obj: 'models/teapot.obj', texture: 'models/bricks.png' }
+};
+
+// The small satellite that orbits through the sunlight and casts shadows.
+const SATELLITE = { obj: 'models/cube.obj', texture: 'models/hull_panels.png' };
+const SATELLITE_SIZE = 0.22;          // scale of the cube (the ship is about 2 units wide)
+const SATELLITE_ORBIT_RADIUS = 2.1;
+const SATELLITE_ORBIT_SECONDS = 12;   // time for one lap
+
+// Must match the layout(location = N) numbers in shaders/basic.vert.
+const ATTRIB = { position: 0, normal: 1, texCoord: 2 };
+
+const BACKGROUND_COLOR = [0.15, 0.15, 0.17, 1.0];
+const FALLBACK_COLOR = [1.0, 0.0, 1.0]; // magenta = "no texture coordinates"
+const FIELD_OF_VIEW = (45 * Math.PI) / 180;
+
+// The sun: a point light far-ish from the ship. The angle slider moves it around.
+const SUN = {
+  distance: 9,
+  height: 3.5,
+  color: [1.0, 0.95, 0.85],
+  ambient: [0.05, 0.06, 0.09],   // faint blue fill so shadowed sides aren't pure black
+  shadowFieldOfView: (40 * Math.PI) / 180, // how wide the sun's shadow "camera" sees
+};
+const MATERIAL = { shininess: 48, specularStrength: 0.45 };
+
+// A float has about 7 significant digits. If time grew forever, animations in
+// the shader would get choppy after a few hours, so we wrap it around instead.
+const TIME_WRAP_SECONDS = 1000;
+
+// -----------------------------------------------------------------------------
+// State shared between the functions below
+// -----------------------------------------------------------------------------
+let gl;              // the WebGL2 context
+let program;         // the compiled shader program
+let uniforms;        // uniform locations, by name
+let camera;          // OrbitCamera from helpers.js
+let skybox;          // Skybox from skybox.js (star field)
+let shadowMap;       // ShadowMap from shadows.js (scene depth seen from the sun)
+let satellite;       // the orbiting cube, same shape as currentModel
+let currentModel = null; // what render() draws: { vao, indexCount, texture, hasUVs, buffers }
+let latestLoadId = 0;    // see loadModel()
+
+// Values the UI controls change.
+const settings = { sunAngle: 40, shadowsOn: true };
+
+// -----------------------------------------------------------------------------
+// Startup
+// -----------------------------------------------------------------------------
+
+// main() is async, so any error inside it becomes a rejected Promise.
+// .catch(showError) puts that error on the page instead of failing silently.
+main().catch(showError);
+
+async function main() {
+  const canvas = document.getElementById('canvas');
+  gl = getWebGL2Context(canvas);
+  gl.enable(gl.DEPTH_TEST);
+  // Back-face culling stays OFF: the teapot has open edges (around the lid and
+  // spout), and culling would make the inside of those openings disappear.
+
+  // Step 1: load both shader files *at the same time*, then wait for both.
+  // Promise.all resolves when every promise in the list has resolved.
+  const [vertexSource, fragmentSource] = await Promise.all([
+    loadText('shaders/basic.vert'),
+    loadText('shaders/basic.frag'),
+  ]);
+  program = createProgram(gl, vertexSource, fragmentSource);
+  uniforms = getUniforms(gl, program, [
+    'uModel', 'uView', 'uProjection', 'uNormalMatrix',
+    'uTexture', 'uHasTexture', 'uFallbackColor', 'uTime',
+    'uLightPosition', 'uLightColor', 'uAmbientColor', 'uCameraPosition',
+    'uShininess', 'uSpecularStrength',
+    'uShadowMap', 'uLightViewProjection', 'uShadowsOn',
+  ]);
+
+  camera = new OrbitCamera(canvas);
+
+  // Step 1b: the star skybox, the shadow map and the satellite, all in parallel.
+  [skybox, shadowMap, satellite] = await Promise.all([
+    Skybox.create(gl),
+    ShadowMap.create(gl),
+    loadMesh(SATELLITE),
+  ]);
+
+  // Step 2: load the first model. `await` pauses main() here until the OBJ
+  // file AND its texture image have both arrived, so render() never runs
+  // with a missing texture (the classic "black model" bug).
+  const modelSelect = document.getElementById('model-select');
+  await loadModel(modelSelect.value);
+
+  // Step 3: hook up the page controls.
+  modelSelect.addEventListener('change', () => {
+    loadModel(modelSelect.value).catch(showError);
+  });
+  document.getElementById('reset-view').addEventListener('click', () => camera.reset());
+
+  const sunAngle = document.getElementById('sun-angle');
+  sunAngle.value = settings.sunAngle;
+  sunAngle.addEventListener('input', () => { settings.sunAngle = Number(sunAngle.value); });
+  const shadowsOn = document.getElementById('shadows-on');
+  shadowsOn.checked = settings.shadowsOn;
+  shadowsOn.addEventListener('change', () => { settings.shadowsOn = shadowsOn.checked; });
+
+  // Step 4: everything is ready, so start drawing.
+  requestAnimationFrame(render);
+}
+
+// -----------------------------------------------------------------------------
+// Loading a model
+// -----------------------------------------------------------------------------
+
+async function loadModel(name) {
+  const files = MODELS[name];
+  if (!files) throw new Error(`No model named "${name}" in MODELS (main.js).`);
+
+  // If the user picks another model before this one finishes loading, the
+  // newer request should win. Each call takes a ticket number; when the files
+  // arrive we check that our ticket is still the latest.
+  const loadId = ++latestLoadId;
+  setStatus(`Loading ${name}…`);
+
+  const { model: newModel, mesh } = await loadMesh(files, true);
+  if (loadId !== latestLoadId) { deleteModel(newModel); return; } // a newer call took over
+
+  // Swap in the new model only now that it is complete. Until this line,
+  // render() keeps drawing the previous one.
+  if (currentModel) deleteModel(currentModel);
+  currentModel = newModel;
+  camera.reset();
+
+  const triangles = mesh.indices.length / 3;
+  const vertices = mesh.positions.length / 3;
+  setStatus(`${name}: ${triangles.toLocaleString()} triangles, ${vertices.toLocaleString()} vertices`);
+}
+
+/** Download an OBJ + texture pair and upload it to the GPU. */
+async function loadMesh(files, withMesh = false) {
+  // Start both downloads at once and wait for both to finish.
+  const [objText, image] = await Promise.all([
+    loadText(files.obj),
+    loadImage(files.texture),
+  ]);
+  const mesh = parseOBJ(objText);
+  const model = uploadModel(mesh, image);
+  return withMesh ? { model, mesh } : model;
+}
+
+/** Copy mesh data and the texture image into GPU memory. */
+function uploadModel(mesh, image) {
+  // A vertex array object (VAO) records which buffers feed which attributes,
+  // so drawing later only needs gl.bindVertexArray(vao).
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buffers = [
+    createAttributeBuffer(gl, ATTRIB.position, mesh.positions, 3),
+    createAttributeBuffer(gl, ATTRIB.normal, mesh.normals, 3),
+    createAttributeBuffer(gl, ATTRIB.texCoord, mesh.uvs, 2),
+    createIndexBuffer(gl, mesh.indices),
+  ];
+  gl.bindVertexArray(null);
+
+  return {
+    vao,
+    buffers,
+    indexCount: mesh.indices.length,
+    texture: createTexture(gl, image),
+    hasUVs: mesh.hasUVs,
+  };
+}
+
+/** Free the GPU memory of a model we no longer draw. */
+function deleteModel(model) {
+  gl.deleteVertexArray(model.vao);
+  model.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
+  gl.deleteTexture(model.texture);
+}
+
+function setStatus(text) {
+  document.getElementById('status').textContent = text;
+}
+
+// -----------------------------------------------------------------------------
+// Scene layout: where the sun and the satellite are at a given time
+// -----------------------------------------------------------------------------
+
+function getSunPosition() {
+  const angle = (settings.sunAngle * Math.PI) / 180;
+  return vec3.fromValues(
+    SUN.distance * Math.sin(angle), SUN.height, SUN.distance * Math.cos(angle));
+}
+
+/**
+ * The satellite orbits the ship in a circle that passes straight between the
+ * ship and the sun once per lap, so its shadow sweeps across the hull.
+ */
+function getSatelliteMatrix(sunPosition, seconds) {
+  const toSun = vec3.normalize(vec3.create(), sunPosition);
+  const side = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), toSun, [0, 1, 0]));
+  const across = vec3.cross(vec3.create(), side, toSun); // perpendicular to toSun, roughly "up"
+
+  const t = (seconds / SATELLITE_ORBIT_SECONDS) * 2 * Math.PI;
+  const position = vec3.create();
+  vec3.scaleAndAdd(position, position, toSun, Math.cos(t) * SATELLITE_ORBIT_RADIUS);
+  vec3.scaleAndAdd(position, position, across, Math.sin(t) * SATELLITE_ORBIT_RADIUS);
+
+  const matrix = mat4.fromTranslation(mat4.create(), position);
+  mat4.rotate(matrix, matrix, seconds * 0.8, [0.3, 1, 0.2]); // tumble slowly
+  return mat4.scale(matrix, matrix, [SATELLITE_SIZE, SATELLITE_SIZE, SATELLITE_SIZE]);
+}
+
+/** The sun's "camera": looks from the sun at the ship. Used for the shadow map. */
+function getLightViewProjection(sunPosition) {
+  const lightView = mat4.lookAt(mat4.create(), sunPosition, [0, 0, 0], [0, 1, 0]);
+  const distance = vec3.length(sunPosition);
+  const lightProjection = mat4.perspective(
+    mat4.create(), SUN.shadowFieldOfView, 1, distance - 3.5, distance + 3.5);
+  return mat4.multiply(mat4.create(), lightProjection, lightView);
+}
+
+// -----------------------------------------------------------------------------
+// Drawing
+// -----------------------------------------------------------------------------
+
+// The browser calls render() once per screen refresh (usually 60 times a
+// second) and passes the time in milliseconds since the page loaded.
+function render(timeMs) {
+  const seconds = (timeMs / 1000) % TIME_WRAP_SECONDS;
+
+  // --- Where everything is this frame ---
+  // The loader already centered the model and scaled it to fit in [-1, 1],
+  // so the ship's model matrix is the identity.
+  const shipMatrix = mat4.create();
+  const sunPosition = getSunPosition();
+  const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
+  const lightViewProjection = getLightViewProjection(sunPosition);
+  const objects = [
+    { model: currentModel, matrix: shipMatrix },
+    { model: satellite, matrix: satelliteMatrix },
+  ];
+
+  // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
+  shadowMap.begin(lightViewProjection);
+  for (const { model, matrix } of objects) {
+    shadowMap.drawObject(model.vao, model.indexCount, matrix);
+  }
+  shadowMap.end();
+
+  // --- PASS 2: the scene from the camera ---
+  resizeCanvasToDisplaySize(gl.canvas);
+  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+  gl.clearColor(...BACKGROUND_COLOR);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  const view = camera.getViewMatrix();
+  const aspect = gl.canvas.width / gl.canvas.height;
+  const projection = mat4.perspective(mat4.create(), FIELD_OF_VIEW, aspect, 0.05, 100);
+  const cameraPosition = camera.getPosition();
+
+  gl.useProgram(program);
+  gl.uniformMatrix4fv(uniforms.uView, false, view);
+  gl.uniformMatrix4fv(uniforms.uProjection, false, projection);
+  gl.uniform1f(uniforms.uTime, seconds);
+  gl.uniform3fv(uniforms.uFallbackColor, FALLBACK_COLOR);
+
+  // Light and material
+  gl.uniform3fv(uniforms.uLightPosition, sunPosition);
+  gl.uniform3fv(uniforms.uLightColor, SUN.color);
+  gl.uniform3fv(uniforms.uAmbientColor, SUN.ambient);
+  gl.uniform3fv(uniforms.uCameraPosition, cameraPosition);
+  gl.uniform1f(uniforms.uShininess, MATERIAL.shininess);
+  gl.uniform1f(uniforms.uSpecularStrength, MATERIAL.specularStrength);
+
+  // Shadow map on texture unit 2 (0 = model texture, 1 = skybox)
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, shadowMap.texture);
+  gl.uniform1i(uniforms.uShadowMap, 2);
+  gl.uniformMatrix4fv(uniforms.uLightViewProjection, false, lightViewProjection);
+  gl.uniform1i(uniforms.uShadowsOn, settings.shadowsOn ? 1 : 0);
+
+  // TODO (artistic): update any values that change over time here.
+
+  for (const { model, matrix } of objects) {
+    drawObject(model, matrix);
+  }
+
+  // --- Sky ---
+  // Drawn last: it only fills the pixels the models left empty.
+  const sunDirection = vec3.normalize(vec3.create(),
+    vec3.subtract(vec3.create(), sunPosition, cameraPosition));
+  skybox.draw(view, projection, seconds, sunDirection, SUN.color);
+
+  requestAnimationFrame(render);
+}
+
+/** Draw one textured object with the main (lit) program. */
+function drawObject(model, modelMatrix) {
+  // Normals need the inverse transpose of the model matrix so they stay
+  // perpendicular to the surface under non-uniform scaling.
+  const normalMatrix = mat3.normalFromMat4(mat3.create(), modelMatrix);
+  gl.uniformMatrix4fv(uniforms.uModel, false, modelMatrix);
+  gl.uniformMatrix3fv(uniforms.uNormalMatrix, false, normalMatrix);
+
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, model.texture);
+  gl.uniform1i(uniforms.uTexture, 0); // the sampler reads from texture unit 0
+  gl.uniform1i(uniforms.uHasTexture, model.hasUVs ? 1 : 0);
+
+  gl.bindVertexArray(model.vao);
+  gl.drawElements(gl.TRIANGLES, model.indexCount, gl.UNSIGNED_INT, 0);
+  gl.bindVertexArray(null);
+}

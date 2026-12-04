@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Level 3 | Extravaganza</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body data-level="3">
+  <!-- Placeholder: Level 3 isn't built yet. When it is, copy level1.html and change data-level. -->
+  <div class="placeholder">Level 3: coming soon</div>
+
+  <script>
+    // Number keys switch levels even while this page has focus (handled by index.html).
+    window.addEventListener('keydown', (e) => {
+      const n = Number(e.key);
+      if (e.key.length === 1 && n >= 1 && n <= 4 && window.parent !== window) {
+        window.parent.postMessage({ level: n }, '*');
+      }
+    });
+  </script>
+</body>
+</html>

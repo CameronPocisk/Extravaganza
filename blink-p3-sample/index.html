@@ -3,60 +3,83 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Project 3: Textured Model Viewer</title>
+  <title>Extravaganza</title>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #26262b;
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a;
                  font: 14px/1.4 system-ui, sans-serif; color: #eee; }
-    #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    #panel { position: absolute; top: 12px; left: 12px; padding: 10px 12px; min-width: 220px;
-             background: rgba(0, 0, 0, 0.55); border-radius: 6px; }
-    #panel label { display: block; margin-bottom: 6px; }
-    #panel .hint { margin-top: 8px; font-size: 12px; color: #bbb; }
-    #panel .credits { margin-top: 6px; max-width: 260px; font-size: 11px; color: #999; }
-    #panel .credits a { color: #9cf; }
-    #status { margin-top: 6px; font-size: 12px; color: #9cf; }
-    #error { position: absolute; inset: 0; margin: auto; width: min(560px, 90%); height: fit-content;
-             padding: 16px; background: #5a1d1d; border: 1px solid #c44; border-radius: 6px;
-             white-space: pre-wrap; font-family: ui-monospace, monospace; }
+    body { display: flex; flex-direction: column; }
+
+    header { flex: none; padding: 10px 16px 0; background: #0d0f17; border-bottom: 1px solid #262a3a; }
+    header .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+    h1 { margin: 0; font-size: 20px; }
+    .byline, .controls { color: #99a; font-size: 13px; }
+    .about:empty { display: none; }
+    .about { margin: 6px 0 0; font-size: 13px; color: #ccd; }
+    .controls { margin: 4px 0 8px; }
+
+    #tabs { display: flex; gap: 2px; overflow-x: auto; }
+    #tabs a { flex: none; padding: 6px 16px; border: 1px solid #262a3a; border-bottom: none;
+              border-radius: 6px 6px 0 0; background: #151826; color: #99a; text-decoration: none; }
+    #tabs a:hover { color: #fff; }
+    #tabs a[aria-selected="true"] { background: #232842; color: #fff; border-color: #3b4266; }
+
+    #level-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; }
   </style>
 </head>
 <body>
-  <canvas id="canvas"></canvas>
-
-  <div id="panel">
-    <label>
-      Model
-      <select id="model-select">
-        <option value="ship" selected>Ship (cube placeholder)</option>
-        <option value="spot">Spot the cow</option>
-        <option value="teapot">Utah teapot</option>
-      </select>
-    </label>
-    <button id="reset-view" type="button">Reset view</button>
-    <div id="status"></div>
-    <div class="hint">Drag: orbit · Shift/right-drag: pan · Wheel: zoom · R: reset</div>
-    <div class="credits">
-      Spot: Keenan Crane, public domain
-      (<a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">model repository</a>).<br>
-      Teapot and bricks: Univ. of Utah
-      <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">CS 4600</a>
-      (Cem Yuksel); Martin Newell's 1975 Utah teapot.
+  <header>
+    <div class="top">
+      <h1>Extravaganza</h1>
+      <span class="byline">Aditya Pawar & Cameron Pocisk</span>
     </div>
+    <!-- Project info: write a sentence or two about the project here. -->
+    <p class="about"></p>
+    <div class="about">This is our Computer Graphics Project 3 where we will be making use of a space ship to demonstrate different lighting styles and scenarios by making use of space ships and other planets! Use the controls below to navigate through the levels.</div>
+    <div class="controls">Drag: orbit · Shift-drag: pan · Scroll: zoom · R: reset · 1–4: levels</div>
 
-    <label>
-      Sun angle
-      <input id="sun-angle" type="range" min="0" max="360" step="1">
-    </label>
-    <label><input id="shadows-on" type="checkbox"> Shadows</label>
+    <nav id="tabs" role="tablist">
+      <a role="tab" href="level1.html" target="level-frame" data-level="1">Level 1</a>
+      <a role="tab" href="level2.html" target="level-frame" data-level="2">Level 2</a>
+      <a role="tab" href="level3.html" target="level-frame" data-level="3">Level 3</a>
+      <a role="tab" href="level4.html" target="level-frame" data-level="4">Level 4</a>
+    </nav>
+  </header>
 
-    <!-- TODO (UI controls): add more inputs for your light settings here. -->
-  </div>
+  <iframe id="level-frame" name="level-frame" title="Selected level"></iframe>
 
-  <div id="error" hidden></div>
+  <script>
+    // Tabs load levelN.html into the frame. The URL remembers the level (index.html#level1).
+    const FIRST_LEVEL = 1;
+    const LAST_LEVEL = 4;
+    const frame = document.getElementById('level-frame');
+    const tabs = document.querySelectorAll('#tabs [data-level]');
 
-  <!-- gl-matrix is a classic script: it runs first and creates the global `glMatrix`.
-       Module scripts (below) always run after classic scripts like this one. -->
-  <script src="lib/gl-matrix-min.js"></script>
-  <script type="module" src="main.js"></script>
+    function isLevel(n) { return Number.isInteger(n) && n >= FIRST_LEVEL && n <= LAST_LEVEL; }
+
+    function showLevel(level) {
+      frame.src = `level${level}.html`;
+      tabs.forEach((tab) => {
+        tab.setAttribute('aria-selected', String(Number(tab.dataset.level) === level));
+      });
+      history.replaceState(null, '', `#level${level}`);
+    }
+
+    tabs.forEach((tab) => tab.addEventListener('click', (e) => {
+      e.preventDefault();
+      showLevel(Number(tab.dataset.level));
+    }));
+
+    // Keys 1-4 here, or forwarded from inside a level page (see main.js).
+    window.addEventListener('keydown', (e) => {
+      const n = Number(e.key);
+      if (e.key.length === 1 && isLevel(n)) showLevel(n);
+    });
+    window.addEventListener('message', (e) => {
+      if (e.source === frame.contentWindow && isLevel(e.data?.level)) showLevel(e.data.level);
+    });
+
+    const fromUrl = Number((location.hash.match(/^#level(\d)$/) || [])[1]);
+    showLevel(isLevel(fromUrl) ? fromUrl : FIRST_LEVEL);
+  </script>
 </body>
 </html>

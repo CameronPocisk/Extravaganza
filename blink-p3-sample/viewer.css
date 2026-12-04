@@ -1,0 +1,16 @@
+/* viewer.css — shared styles for the level pages. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a;
+             font: 14px/1.4 system-ui, sans-serif; color: #eee; }
+#canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+#panel { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+#credits { position: absolute; right: 10px; bottom: 8px; font-size: 11px; color: #778; }
+#credits a { color: #889; }
+
+/* Placeholder pages (levels not built yet) */
+.placeholder { display: grid; place-items: center; height: 100%; color: #556; font-size: 18px; }
+
+#error { position: absolute; inset: 0; margin: auto; width: min(560px, 90%); height: fit-content;
+         padding: 16px; background: #5a1d1d; border: 1px solid #c44; border-radius: 6px;
+         white-space: pre-wrap; font-family: ui-monospace, monospace; }

@@ -13,11 +13,16 @@ uniform bool uHasTexture;     // false if the model has no texture coordinates
 uniform vec3 uFallbackColor;  // used when uHasTexture is false
 uniform float uTime;          // seconds, wraps around every 1000 s (see main.js)
 
-// --- Light: the sun, a point light ---
+// --- Light 1: the sun, a POINT light (has a position; light spreads out from it) ---
+uniform bool uSunOn;
 uniform vec3 uLightPosition;  // world space
 uniform vec3 uLightColor;
 uniform vec3 uAmbientColor;   // faint light from everywhere, so shadows aren't pure black
 uniform vec3 uCameraPosition; // needed for specular highlights
+
+// --- Light 2: starlight, a DIRECTIONAL light (only a direction; same everywhere) ---
+uniform vec3 uDirLightDirection; // unit vector pointing TOWARD the light
+uniform vec3 uDirLightColor;     // (0,0,0) when switched off
 
 // --- Material ---
 uniform float uShininess;     // bigger = smaller, sharper highlight
@@ -27,6 +32,7 @@ uniform float uSpecularStrength;
 uniform sampler2DShadow uShadowMap;  // depth of the scene as seen from the sun
 uniform mat4 uLightViewProjection;   // world space -> the sun's clip space
 uniform bool uShadowsOn;
+uniform bool uLightingOn;     // false on Level 0: plain texture color, like the starter
 
 out vec4 fragColor;
 
@@ -58,25 +64,39 @@ float sunVisibility(vec3 normal, vec3 toLight) {
   return lit / 9.0;
 }
 
+// Blinn-Phong for one light: diffuse (Lambert) + specular (half vector).
+vec3 blinnPhong(vec3 normal, vec3 toLight, vec3 toCamera, vec3 baseColor) {
+  float diffuse = max(dot(normal, toLight), 0.0);
+  if (diffuse == 0.0) return vec3(0.0);           // light is behind the surface
+  vec3 halfway = normalize(toLight + toCamera);   // Blinn's half vector
+  float specular = pow(max(dot(normal, halfway), 0.0), uShininess) * uSpecularStrength;
+  return baseColor * diffuse + vec3(specular);
+}
+
 void main() {
   //base color for the pixel comes from the texture, if a texture is present
   //  else a fallback color
   vec3 baseColor = uHasTexture ? texture(uTexture, vTexCoord).rgb : uFallbackColor;
 
+  if (!uLightingOn) {
+    fragColor = vec4(baseColor, 1.0);
+    return;
+  }
+
   vec3 normal = normalize(vWorldNormal);
-  vec3 toLight = normalize(uLightPosition - vWorldPosition);
   vec3 toCamera = normalize(uCameraPosition - vWorldPosition);
-  vec3 halfway = normalize(toLight + toCamera); // Blinn's half vector
 
-  float diffuse = max(dot(normal, toLight), 0.0);
-  float specular = diffuse > 0.0
-      ? pow(max(dot(normal, halfway), 0.0), uShininess) * uSpecularStrength
-      : 0.0;
+  // Ambient: a little light from everywhere.
+  vec3 color = baseColor * uAmbientColor;
 
-  float visibility = sunVisibility(normal, toLight);
+  // Sun (point light): direction depends on where this pixel is. Casts shadows.
+  if (uSunOn) {
+    vec3 toSun = normalize(uLightPosition - vWorldPosition);
+    color += sunVisibility(normal, toSun) * uLightColor * blinnPhong(normal, toSun, toCamera, baseColor);
+  }
 
-  vec3 color = baseColor * uAmbientColor
-             + visibility * uLightColor * (baseColor * diffuse + specular);
+  // Starlight (directional light): the same direction for every pixel.
+  color += uDirLightColor * blinnPhong(normal, uDirLightDirection, toCamera, baseColor);
 
   fragColor = vec4(color, 1.0);
 }

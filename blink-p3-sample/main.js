@@ -23,11 +23,13 @@ const { mat3, mat4, vec3 } = glMatrix;
 // Settings
 // -----------------------------------------------------------------------------
 
-// Each entry in the model dropdown (index.html) must have a matching key here.
+// Each entry in the model dropdown (levelN.html) must have a matching key here.
+// `levelOneTexture`: from Level 1 on, the teapot's bricks are swapped for our own texture.
 const MODELS = {
   ship:   { obj: 'models/cube.obj',   texture: 'models/hull_panels.png' }, // placeholder ship
   spot:   { obj: 'models/spot.obj',   texture: 'models/spot_texture.png' },
-  teapot: { obj: 'models/teapot.obj', texture: 'models/bricks.png' }
+  teapot: { obj: 'models/teapot.obj', texture: 'models/bricks.png',
+            levelOneTexture: 'models/gold_plating.png' },
 };
 
 // The small satellite that orbits through the sunlight and casts shadows.
@@ -51,6 +53,12 @@ const SUN = {
   ambient: [0.05, 0.06, 0.09],   // faint blue fill so shadowed sides aren't pure black
   shadowFieldOfView: (40 * Math.PI) / 180, // how wide the sun's shadow "camera" sees
 };
+// Starlight: a DIRECTIONAL light (no position, just a direction), a cool blue
+// fill from the side opposite the sun, like light from a distant nebula.
+const STARLIGHT = {
+  toLight: normalizeArray([-0.7, -0.25, -0.65]), // direction pointing TOWARD the light
+  color: [0.22, 0.32, 0.6],
+};
 const MATERIAL = { shininess: 48, specularStrength: 0.45 };
 
 // A float has about 7 significant digits. If time grew forever, animations in
@@ -70,8 +78,16 @@ let satellite;       // the orbiting cube, same shape as currentModel
 let currentModel = null; // what render() draws: { vao, indexCount, texture, hasUVs, buffers }
 let latestLoadId = 0;    // see loadModel()
 
-// Values the UI controls change.
-const settings = { sunAngle: 40, shadowsOn: true };
+// Which level this page is: each levelN.html sets <body data-level="N">.
+// render() reads it to decide what to turn on, so every level page stays
+// viewable on its own while sharing this one main.js.
+const LEVEL = Number(document.body.dataset.level ?? 1);
+const FIRST_LEVEL = 1;   // tabs run Level 1-4
+const LAST_LEVEL = 4;
+
+// Values the UI controls change (Level 2+ pages have the controls).
+const settings = { sunAngle: 40, shadowsOn: true, sunOn: true, starlightOn: true };
+const DEFAULT_SUN_ANGLE = 40;
 
 // -----------------------------------------------------------------------------
 // Startup
@@ -100,7 +116,8 @@ async function main() {
     'uTexture', 'uHasTexture', 'uFallbackColor', 'uTime',
     'uLightPosition', 'uLightColor', 'uAmbientColor', 'uCameraPosition',
     'uShininess', 'uSpecularStrength',
-    'uShadowMap', 'uLightViewProjection', 'uShadowsOn',
+    'uShadowMap', 'uLightViewProjection', 'uShadowsOn', 'uLightingOn',
+    'uSunOn', 'uDirLightDirection', 'uDirLightColor',
   ]);
 
   camera = new OrbitCamera(canvas);
@@ -117,6 +134,7 @@ async function main() {
   // with a missing texture (the classic "black model" bug).
   const modelSelect = document.getElementById('model-select');
   await loadModel(modelSelect.value);
+  restoreCameraView(); // keep the view if the page reloads (e.g. Live Server on save)
 
   // Step 3: hook up the page controls.
   modelSelect.addEventListener('change', () => {
@@ -124,12 +142,21 @@ async function main() {
   });
   document.getElementById('reset-view').addEventListener('click', () => camera.reset());
 
-  const sunAngle = document.getElementById('sun-angle');
-  sunAngle.value = settings.sunAngle;
-  sunAngle.addEventListener('input', () => { settings.sunAngle = Number(sunAngle.value); });
-  const shadowsOn = document.getElementById('shadows-on');
-  shadowsOn.checked = settings.shadowsOn;
-  shadowsOn.addEventListener('change', () => { settings.shadowsOn = shadowsOn.checked; });
+  // Level controls exist only on the pages that have them (Level 2+).
+  bindRange('sun-angle', 'sunAngle');
+  bindCheckbox('shadows-on', 'shadowsOn');
+  bindCheckbox('sun-on', 'sunOn');
+  bindCheckbox('starlight-on', 'starlightOn');
+
+  // Number keys 0-4 jump to that level's page (through index.html's tabs if
+  // this page is shown inside it).
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    const n = Number(e.key);
+    if (e.key.length !== 1 || !(n >= FIRST_LEVEL && n <= LAST_LEVEL)) return;
+    if (window.parent !== window) window.parent.postMessage({ level: n }, '*');
+    else location.href = `level${n}.html`;
+  });
 
   // Step 4: everything is ready, so start drawing.
   requestAnimationFrame(render);
@@ -149,7 +176,9 @@ async function loadModel(name) {
   const loadId = ++latestLoadId;
   setStatus(`Loading ${name}…`);
 
-  const { model: newModel, mesh } = await loadMesh(files, true);
+  const levelFiles = (LEVEL >= 1 && files.levelOneTexture)
+    ? { ...files, texture: files.levelOneTexture } : files;
+  const { model: newModel, mesh } = await loadMesh(levelFiles, true);
   if (loadId !== latestLoadId) { deleteModel(newModel); return; } // a newer call took over
 
   // Swap in the new model only now that it is complete. Until this line,
@@ -205,16 +234,68 @@ function deleteModel(model) {
   gl.deleteTexture(model.texture);
 }
 
+// -----------------------------------------------------------------------------
+// Keep the camera view across page reloads (per browser tab, via sessionStorage)
+// -----------------------------------------------------------------------------
+const VIEW_KEY = 'extravaganza-camera';
+
+function saveCameraView() {
+  try {
+    const { azimuth, elevation, distance, target } = camera;
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(
+      { azimuth, elevation, distance, target: Array.from(target) }));
+  } catch { /* storage unavailable: nothing to keep */ }
+}
+
+function restoreCameraView() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(VIEW_KEY));
+    if (saved) {
+      camera.azimuth = saved.azimuth;
+      camera.elevation = saved.elevation;
+      camera.distance = saved.distance;
+      vec3.copy(camera.target, saved.target);
+    }
+  } catch { /* storage unavailable or bad data: keep the default view */ }
+  // Save whenever the user finishes moving the camera.
+  const canvas = gl.canvas;
+  canvas.addEventListener('pointerup', saveCameraView);
+  canvas.addEventListener('wheel', saveCameraView);
+  window.addEventListener('keyup', saveCameraView);
+  document.getElementById('reset-view').addEventListener('click', () => setTimeout(saveCameraView));
+}
+
 function setStatus(text) {
   document.getElementById('status').textContent = text;
+}
+
+/** Connect a slider to settings[key], if this page has that slider. */
+function bindRange(id, key) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  input.value = settings[key];
+  input.addEventListener('input', () => { settings[key] = Number(input.value); });
+}
+
+/** Connect a checkbox to settings[key], if this page has that checkbox. */
+function bindCheckbox(id, key) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  input.checked = settings[key];
+  input.addEventListener('change', () => { settings[key] = input.checked; });
+}
+
+function normalizeArray(v) {
+  const length = Math.hypot(...v);
+  return v.map((x) => x / length);
 }
 
 // -----------------------------------------------------------------------------
 // Scene layout: where the sun and the satellite are at a given time
 // -----------------------------------------------------------------------------
 
-function getSunPosition() {
-  const angle = (settings.sunAngle * Math.PI) / 180;
+function getSunPosition(angleDegrees) {
+  const angle = (angleDegrees * Math.PI) / 180;
   return vec3.fromValues(
     SUN.distance * Math.sin(angle), SUN.height, SUN.distance * Math.cos(angle));
 }
@@ -260,13 +341,20 @@ function render(timeMs) {
   // The loader already centered the model and scaled it to fit in [-1, 1],
   // so the ship's model matrix is the identity.
   const shipMatrix = mat4.create();
-  const sunPosition = getSunPosition();
+  // What the current level turns on. Level 0 = unlit, 1 = fixed sun + shadows,
+  // 2 and up = the user's control settings.
+  const lightingOn = LEVEL >= 1;
+  const useControls = LEVEL >= 2;
+  const sunAngle = useControls ? settings.sunAngle : DEFAULT_SUN_ANGLE;
+  const sunOn = !useControls || settings.sunOn;
+  const starlightOn = !useControls || settings.starlightOn;
+  const shadowsOn = lightingOn && sunOn && (useControls ? settings.shadowsOn : true);
+
+  const sunPosition = getSunPosition(sunAngle);
   const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
   const lightViewProjection = getLightViewProjection(sunPosition);
-  const objects = [
-    { model: currentModel, matrix: shipMatrix },
-    { model: satellite, matrix: satelliteMatrix },
-  ];
+  const objects = [{ model: currentModel, matrix: shipMatrix }];
+  if (lightingOn) objects.push({ model: satellite, matrix: satelliteMatrix });
 
   // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
   shadowMap.begin(lightViewProjection);
@@ -305,7 +393,11 @@ function render(timeMs) {
   gl.bindTexture(gl.TEXTURE_2D, shadowMap.texture);
   gl.uniform1i(uniforms.uShadowMap, 2);
   gl.uniformMatrix4fv(uniforms.uLightViewProjection, false, lightViewProjection);
-  gl.uniform1i(uniforms.uShadowsOn, settings.shadowsOn ? 1 : 0);
+  gl.uniform1i(uniforms.uShadowsOn, shadowsOn ? 1 : 0);
+  gl.uniform1i(uniforms.uLightingOn, lightingOn ? 1 : 0);
+  gl.uniform1i(uniforms.uSunOn, sunOn ? 1 : 0);
+  gl.uniform3fv(uniforms.uDirLightDirection, STARLIGHT.toLight);
+  gl.uniform3fv(uniforms.uDirLightColor, starlightOn ? STARLIGHT.color : [0, 0, 0]);
 
   // TODO (artistic): update any values that change over time here.
 
@@ -317,7 +409,7 @@ function render(timeMs) {
   // Drawn last: it only fills the pixels the models left empty.
   const sunDirection = vec3.normalize(vec3.create(),
     vec3.subtract(vec3.create(), sunPosition, cameraPosition));
-  skybox.draw(view, projection, seconds, sunDirection, SUN.color);
+  skybox.draw(view, projection, seconds, sunDirection, (lightingOn && sunOn) ? SUN.color : [0, 0, 0]);
 
   requestAnimationFrame(render);
 }

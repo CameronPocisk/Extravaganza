@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Level 1 | Extravaganza</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<!-- data-level tells main.js which level this page is. -->
+<body data-level="1">
+  <canvas id="canvas"></canvas>
+
+  <div id="panel">
+    <select id="model-select" aria-label="Model">
+      <option value="ship" selected>Ship</option>
+      <option value="spot">Spot</option>
+      <option value="teapot">Teapot</option>
+    </select>
+    <button id="reset-view" type="button">Reset view</button>
+    <div id="status" hidden></div>
+  </div>
+
+  <div id="credits">
+    Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
+    · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
+  </div>
+
+  <div id="error" hidden></div>
+
+  <!-- gl-matrix is a classic script: it runs first and creates the global `glMatrix`.
+       Module scripts (below) always run after classic scripts like this one. -->
+  <script src="lib/gl-matrix-min.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

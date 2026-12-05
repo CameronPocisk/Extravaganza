@@ -1,9 +1,13 @@
-// main.js — STUDENT FILE. Loads a model and its texture, then draws it every frame.
+// scene.js — the shared starship scene, used by every level page.
+//
+// A level's own script (level1.js, level2.js, ...) calls startScene() and gives
+// it a function that returns that level's settings (lights, material, textures).
+// The scene asks for them every frame, so a level with controls can change them live.
 //
 // Read this file top to bottom: main() runs the startup steps in order,
 // loadModel() shows how we wait for files, and render() draws one frame.
 //
-// Each frame now has three steps:
+// Each frame has three steps:
 //   1. Shadow pass: draw the ship + satellite from the sun into the shadow map.
 //   2. Main pass:   draw them from the camera with Blinn-Phong lighting and shadows.
 //   3. Sky:         fill the remaining background with stars (and the sun's glow).
@@ -24,12 +28,20 @@ const { mat3, mat4, vec3 } = glMatrix;
 // -----------------------------------------------------------------------------
 
 // Each entry in the model dropdown (levelN.html) must have a matching key here.
-// `levelOneTexture`: from Level 1 on, the teapot's bricks are swapped for our own texture.
+// The teapot's original bricks are swapped for our own gold texture (Level 1).
 const MODELS = {
   ship:   { obj: 'models/cube.obj',   texture: 'models/hull_panels.png' }, // placeholder ship
   spot:   { obj: 'models/spot.obj',   texture: 'models/spot_texture.png' },
-  teapot: { obj: 'models/teapot.obj', texture: 'models/bricks.png',
-            levelOneTexture: 'models/gold_plating.png' },
+  teapot: { obj: 'models/teapot.obj', texture: 'models/gold_plating.png' },
+};
+
+// Textures a level can put on the model by name (settings.texture / texture2).
+// 'model' = the model's own texture, 'none' = no second texture.
+export const TEXTURES = {
+  hull:   'models/hull_panels.png',
+  gold:   'models/gold_plating.png',
+  bricks: 'models/bricks.png',
+  spot:   'models/spot_texture.png',
 };
 
 // The small satellite that orbits through the sunlight and casts shadows.
@@ -45,21 +57,16 @@ const BACKGROUND_COLOR = [0.15, 0.15, 0.17, 1.0];
 const FALLBACK_COLOR = [1.0, 0.0, 1.0]; // magenta = "no texture coordinates"
 const FIELD_OF_VIEW = (45 * Math.PI) / 180;
 
-// The sun: a point light far-ish from the ship. The angle slider moves it around.
+// The sun: a POINT light circling the ship (its color, strength, angle and height
+// are in DEFAULTS below, so the Level 2 controls can change them).
 const SUN = {
   distance: 9,
-  height: 3.5,
-  color: [1.0, 0.95, 0.85],
   ambient: [0.05, 0.06, 0.09],   // faint blue fill so shadowed sides aren't pure black
   shadowFieldOfView: (40 * Math.PI) / 180, // how wide the sun's shadow "camera" sees
 };
-// Starlight: a DIRECTIONAL light (no position, just a direction), a cool blue
+// Starlight: a DIRECTIONAL light (no position, just a direction): a cool blue
 // fill from the side opposite the sun, like light from a distant nebula.
-const STARLIGHT = {
-  toLight: normalizeArray([-0.7, -0.25, -0.65]), // direction pointing TOWARD the light
-  color: [0.22, 0.32, 0.6],
-};
-const MATERIAL = { shininess: 48, specularStrength: 0.45 };
+// Its color, strength and direction are in DEFAULTS too.
 
 // A float has about 7 significant digits. If time grew forever, animations in
 // the shader would get choppy after a few hours, so we wrap it around instead.
@@ -78,24 +85,36 @@ let satellite;       // the orbiting cube, same shape as currentModel
 let currentModel = null; // what render() draws: { vao, indexCount, texture, hasUVs, buffers }
 let latestLoadId = 0;    // see loadModel()
 
-// Which level this page is: each levelN.html sets <body data-level="N">.
-// render() reads it to decide what to turn on, so every level page stays
-// viewable on its own while sharing this one main.js.
-const LEVEL = Number(document.body.dataset.level ?? 1);
-const FIRST_LEVEL = 1;   // tabs run Level 1-4
+const FIRST_LEVEL = 1;   // tabs run Level 1-4 (for the number-key shortcuts)
 const LAST_LEVEL = 4;
 
-// Values the UI controls change (Level 2+ pages have the controls).
-const settings = { sunAngle: 40, shadowsOn: true, sunOn: true, starlightOn: true };
-const DEFAULT_SUN_ANGLE = 40;
+// The scene's settings. Level 1 uses these as they are; Level 2 starts from them
+// and lets the user change them. Colors are '#rrggbb' strings (from <input type="color">).
+export const DEFAULTS = Object.freeze({
+  sunOn: true, sunColor: '#fff2d9', sunIntensity: 1, sunAngle: 40, sunHeight: 3.5,
+  starOn: true, starColor: '#38528f', starIntensity: 1, starAngle: 227,
+  ambient: 1, shadowsOn: true,
+  shininess: 48, specular: 0.45,
+  texture: 'model', texture2: 'none', blend: 0.5,
+});
+
+// Set by startScene(): returns the current level's settings, every frame.
+let getSettings = () => DEFAULTS;
 
 // -----------------------------------------------------------------------------
 // Startup
 // -----------------------------------------------------------------------------
 
-// main() is async, so any error inside it becomes a rejected Promise.
-// .catch(showError) puts that error on the page instead of failing silently.
-main().catch(showError);
+/**
+ * Start the scene. `settingsSource` is a function returning the settings to draw
+ * with (an object shaped like DEFAULTS); it is called once per frame.
+ */
+export function startScene(settingsSource = () => DEFAULTS) {
+  getSettings = settingsSource;
+  // main() is async, so any error inside it becomes a rejected Promise.
+  // .catch(showError) puts that error on the page instead of failing silently.
+  return main().catch(showError);
+}
 
 async function main() {
   const canvas = document.getElementById('canvas');
@@ -118,6 +137,7 @@ async function main() {
     'uShininess', 'uSpecularStrength',
     'uShadowMap', 'uLightViewProjection', 'uShadowsOn', 'uLightingOn',
     'uSunOn', 'uDirLightDirection', 'uDirLightColor',
+    'uTexture2', 'uTextureBlend',
   ]);
 
   camera = new OrbitCamera(canvas);
@@ -142,13 +162,7 @@ async function main() {
   });
   document.getElementById('reset-view').addEventListener('click', () => camera.reset());
 
-  // Level controls exist only on the pages that have them (Level 2+).
-  bindRange('sun-angle', 'sunAngle');
-  bindCheckbox('shadows-on', 'shadowsOn');
-  bindCheckbox('sun-on', 'sunOn');
-  bindCheckbox('starlight-on', 'starlightOn');
-
-  // Number keys 0-4 jump to that level's page (through index.html's tabs if
+  // Number keys 1-4 jump to that level's page (through index.html's tabs if
   // this page is shown inside it).
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -168,7 +182,7 @@ async function main() {
 
 async function loadModel(name) {
   const files = MODELS[name];
-  if (!files) throw new Error(`No model named "${name}" in MODELS (main.js).`);
+  if (!files) throw new Error(`No model named "${name}" in MODELS (scene.js).`);
 
   // If the user picks another model before this one finishes loading, the
   // newer request should win. Each call takes a ticket number; when the files
@@ -176,9 +190,7 @@ async function loadModel(name) {
   const loadId = ++latestLoadId;
   setStatus(`Loading ${name}…`);
 
-  const levelFiles = (LEVEL >= 1 && files.levelOneTexture)
-    ? { ...files, texture: files.levelOneTexture } : files;
-  const { model: newModel, mesh } = await loadMesh(levelFiles, true);
+  const { model: newModel, mesh } = await loadMesh(files, true);
   if (loadId !== latestLoadId) { deleteModel(newModel); return; } // a newer call took over
 
   // Swap in the new model only now that it is complete. Until this line,
@@ -269,20 +281,23 @@ function setStatus(text) {
   document.getElementById('status').textContent = text;
 }
 
-/** Connect a slider to settings[key], if this page has that slider. */
-function bindRange(id, key) {
-  const input = document.getElementById(id);
-  if (!input) return;
-  input.value = settings[key];
-  input.addEventListener('input', () => { settings[key] = Number(input.value); });
+/** '#rrggbb' -> [r, g, b] in 0..1, times an intensity. */
+function colorToRgb(hex, intensity = 1) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => (c / 255) * intensity);
 }
 
-/** Connect a checkbox to settings[key], if this page has that checkbox. */
-function bindCheckbox(id, key) {
-  const input = document.getElementById(id);
-  if (!input) return;
-  input.checked = settings[key];
-  input.addEventListener('change', () => { settings[key] = input.checked; });
+// Textures picked by name (settings.texture / texture2), loaded the first time they are used.
+const textureCache = {};
+function getPickedTexture(name) {
+  if (!TEXTURES[name]) return null;
+  if (!(name in textureCache)) {
+    textureCache[name] = null; // loading
+    loadImage(TEXTURES[name])
+      .then((image) => { textureCache[name] = createTexture(gl, image); })
+      .catch(showError);
+  }
+  return textureCache[name]; // null until it has arrived
 }
 
 function normalizeArray(v) {
@@ -294,10 +309,16 @@ function normalizeArray(v) {
 // Scene layout: where the sun and the satellite are at a given time
 // -----------------------------------------------------------------------------
 
-function getSunPosition(angleDegrees) {
+function getSunPosition(angleDegrees, height) {
   const angle = (angleDegrees * Math.PI) / 180;
   return vec3.fromValues(
-    SUN.distance * Math.sin(angle), SUN.height, SUN.distance * Math.cos(angle));
+    SUN.distance * Math.sin(angle), height, SUN.distance * Math.cos(angle));
+}
+
+/** Starlight direction (toward the light) from its angle around the ship, a little below. */
+function getStarlightDirection(angleDegrees) {
+  const angle = (angleDegrees * Math.PI) / 180;
+  return normalizeArray([Math.sin(angle), -0.27, Math.cos(angle)]);
 }
 
 /**
@@ -341,20 +362,20 @@ function render(timeMs) {
   // The loader already centered the model and scaled it to fit in [-1, 1],
   // so the ship's model matrix is the identity.
   const shipMatrix = mat4.create();
-  // What the current level turns on. Level 0 = unlit, 1 = fixed sun + shadows,
-  // 2 and up = the user's control settings.
-  const lightingOn = LEVEL >= 1;
-  const useControls = LEVEL >= 2;
-  const sunAngle = useControls ? settings.sunAngle : DEFAULT_SUN_ANGLE;
-  const sunOn = !useControls || settings.sunOn;
-  const starlightOn = !useControls || settings.starlightOn;
-  const shadowsOn = lightingOn && sunOn && (useControls ? settings.shadowsOn : true);
+  // This level's settings for this frame (see startScene).
+  const s = getSettings();
+  const sunOn = s.sunOn;
+  const shadowsOn = sunOn && s.shadowsOn;
+  const sunColor = colorToRgb(s.sunColor, s.sunIntensity);
+  const starColor = s.starOn ? colorToRgb(s.starColor, s.starIntensity) : [0, 0, 0];
 
-  const sunPosition = getSunPosition(sunAngle);
+  const sunPosition = getSunPosition(s.sunAngle, s.sunHeight);
   const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
   const lightViewProjection = getLightViewProjection(sunPosition);
-  const objects = [{ model: currentModel, matrix: shipMatrix }];
-  if (lightingOn) objects.push({ model: satellite, matrix: satelliteMatrix });
+  const objects = [
+    { model: currentModel, matrix: shipMatrix },
+    { model: satellite, matrix: satelliteMatrix },
+  ];
 
   // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
   shadowMap.begin(lightViewProjection);
@@ -382,11 +403,11 @@ function render(timeMs) {
 
   // Light and material
   gl.uniform3fv(uniforms.uLightPosition, sunPosition);
-  gl.uniform3fv(uniforms.uLightColor, SUN.color);
-  gl.uniform3fv(uniforms.uAmbientColor, SUN.ambient);
+  gl.uniform3fv(uniforms.uLightColor, sunColor);
+  gl.uniform3fv(uniforms.uAmbientColor, SUN.ambient.map((c) => c * s.ambient));
   gl.uniform3fv(uniforms.uCameraPosition, cameraPosition);
-  gl.uniform1f(uniforms.uShininess, MATERIAL.shininess);
-  gl.uniform1f(uniforms.uSpecularStrength, MATERIAL.specularStrength);
+  gl.uniform1f(uniforms.uShininess, s.shininess);
+  gl.uniform1f(uniforms.uSpecularStrength, s.specular);
 
   // Shadow map on texture unit 2 (0 = model texture, 1 = skybox)
   gl.activeTexture(gl.TEXTURE2);
@@ -394,28 +415,35 @@ function render(timeMs) {
   gl.uniform1i(uniforms.uShadowMap, 2);
   gl.uniformMatrix4fv(uniforms.uLightViewProjection, false, lightViewProjection);
   gl.uniform1i(uniforms.uShadowsOn, shadowsOn ? 1 : 0);
-  gl.uniform1i(uniforms.uLightingOn, lightingOn ? 1 : 0);
+  gl.uniform1i(uniforms.uLightingOn, 1); // 0 = plain texture color, no lighting
   gl.uniform1i(uniforms.uSunOn, sunOn ? 1 : 0);
-  gl.uniform3fv(uniforms.uDirLightDirection, STARLIGHT.toLight);
-  gl.uniform3fv(uniforms.uDirLightColor, starlightOn ? STARLIGHT.color : [0, 0, 0]);
+  gl.uniform3fv(uniforms.uDirLightDirection, getStarlightDirection(s.starAngle));
+  gl.uniform3fv(uniforms.uDirLightColor, starColor);
 
   // TODO (artistic): update any values that change over time here.
 
-  for (const { model, matrix } of objects) {
-    drawObject(model, matrix);
-  }
+  // The ship can wear a picked texture, blended with a second one.
+  // The satellite always keeps its own.
+  const texture1 = getPickedTexture(s.texture) ?? currentModel.texture;
+  const texture2 = getPickedTexture(s.texture2);
+  const blend = texture2 ? s.blend : 0;
+  drawObject(currentModel, shipMatrix, texture1, texture2, blend);
+  drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
 
   // --- Sky ---
   // Drawn last: it only fills the pixels the models left empty.
   const sunDirection = vec3.normalize(vec3.create(),
     vec3.subtract(vec3.create(), sunPosition, cameraPosition));
-  skybox.draw(view, projection, seconds, sunDirection, (lightingOn && sunOn) ? SUN.color : [0, 0, 0]);
+  skybox.draw(view, projection, seconds, sunDirection, sunOn ? sunColor : [0, 0, 0]);
 
   requestAnimationFrame(render);
 }
 
-/** Draw one textured object with the main (lit) program. */
-function drawObject(model, modelMatrix) {
+/**
+ * Draw one textured object with the main (lit) program.
+ * texture2 + blend: mix a second texture over the first (blend 0 = only the first).
+ */
+function drawObject(model, modelMatrix, texture1, texture2, blend) {
   // Normals need the inverse transpose of the model matrix so they stay
   // perpendicular to the surface under non-uniform scaling.
   const normalMatrix = mat3.normalFromMat4(mat3.create(), modelMatrix);
@@ -423,9 +451,15 @@ function drawObject(model, modelMatrix) {
   gl.uniformMatrix3fv(uniforms.uNormalMatrix, false, normalMatrix);
 
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, model.texture);
+  gl.bindTexture(gl.TEXTURE_2D, texture1);
   gl.uniform1i(uniforms.uTexture, 0); // the sampler reads from texture unit 0
   gl.uniform1i(uniforms.uHasTexture, model.hasUVs ? 1 : 0);
+
+  // Second texture on unit 3 (0 = first texture, 1 = skybox, 2 = shadow map).
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, texture2 ?? texture1);
+  gl.uniform1i(uniforms.uTexture2, 3);
+  gl.uniform1f(uniforms.uTextureBlend, blend);
 
   gl.bindVertexArray(model.vao);
   gl.drawElements(gl.TRIANGLES, model.indexCount, gl.UNSIGNED_INT, 0);

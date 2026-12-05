@@ -9,6 +9,8 @@ in vec3 vWorldNormal;   // interpolated normals are no longer unit length: norma
 in vec3 vWorldPosition;
 
 uniform sampler2D uTexture;
+uniform sampler2D uTexture2;  // second texture to blend in (Level 2)
+uniform float uTextureBlend;  // 0 = only uTexture, 1 = only uTexture2
 uniform bool uHasTexture;     // false if the model has no texture coordinates
 uniform vec3 uFallbackColor;  // used when uHasTexture is false
 uniform float uTime;          // seconds, wraps around every 1000 s (see main.js)
@@ -76,7 +78,9 @@ vec3 blinnPhong(vec3 normal, vec3 toLight, vec3 toCamera, vec3 baseColor) {
 void main() {
   //base color for the pixel comes from the texture, if a texture is present
   //  else a fallback color
-  vec3 baseColor = uHasTexture ? texture(uTexture, vTexCoord).rgb : uFallbackColor;
+  vec3 baseColor = uHasTexture
+      ? mix(texture(uTexture, vTexCoord).rgb, texture(uTexture2, vTexCoord).rgb, uTextureBlend)
+      : uFallbackColor;
 
   if (!uLightingOn) {
     fragColor = vec4(baseColor, 1.0);

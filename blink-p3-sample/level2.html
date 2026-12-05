@@ -7,17 +7,79 @@
   <link rel="stylesheet" href="viewer.css">
 </head>
 <body data-level="2">
-  <!-- Placeholder: Level 2 isn't built yet. When it is, copy level1.html and change data-level. -->
-  <div class="placeholder">Level 2: coming soon</div>
+  <canvas id="canvas"></canvas>
 
-  <script>
-    // Number keys switch levels even while this page has focus (handled by index.html).
-    window.addEventListener('keydown', (e) => {
-      const n = Number(e.key);
-      if (e.key.length === 1 && n >= 1 && n <= 4 && window.parent !== window) {
-        window.parent.postMessage({ level: n }, '*');
-      }
-    });
-  </script>
+  <div id="panel">
+    <select id="model-select" aria-label="Model">
+      <option value="ship" selected>Ship</option>
+      <option value="spot">Spot</option>
+      <option value="teapot">Teapot</option>
+    </select>
+    <button id="reset-view" type="button">Reset view</button>
+    <div id="status" hidden></div>
+  </div>
+
+  <!-- Level 2 controls. Each id is connected to a setting in level2.js. -->
+  <form id="controls" onsubmit="return false">
+    <fieldset>
+      <legend><label><input id="sun-on" type="checkbox"> Sun</label></legend>
+      <label>Color <input id="sun-color" type="color"></label>
+      <label>Intensity <input id="sun-intensity" type="range" min="0" max="3" step="0.05"></label>
+      <label>Angle <input id="sun-angle" type="range" min="0" max="360" step="1"></label>
+      <label>Height <input id="sun-height" type="range" min="-8" max="8" step="0.1"></label>
+      <label>Shadows <input id="shadows-on" type="checkbox"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend><label><input id="star-on" type="checkbox"> Starlight</label></legend>
+      <label>Color <input id="star-color" type="color"></label>
+      <label>Intensity <input id="star-intensity" type="range" min="0" max="3" step="0.05"></label>
+      <label>Angle <input id="star-angle" type="range" min="0" max="360" step="1"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Material</legend>
+      <label>Ambient <input id="ambient" type="range" min="0" max="6" step="0.1"></label>
+      <label>Shininess <input id="shininess" type="range" min="1" max="200" step="1"></label>
+      <label>Specular <input id="specular" type="range" min="0" max="1.5" step="0.05"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Texture</legend>
+      <label>Texture
+        <select id="texture">
+          <option value="model">Model's own</option>
+          <option value="hull">Hull</option>
+          <option value="gold">Gold</option>
+          <option value="bricks">Bricks</option>
+          <option value="spot">Cow</option>
+        </select>
+      </label>
+      <label>Blend with
+        <select id="texture2">
+          <option value="none">None</option>
+          <option value="hull">Hull</option>
+          <option value="gold">Gold</option>
+          <option value="bricks">Bricks</option>
+          <option value="spot">Cow</option>
+        </select>
+      </label>
+      <label>Mix <input id="blend" type="range" min="0" max="1" step="0.01"></label>
+    </fieldset>
+
+    <button id="reset-lights" type="button">Reset</button>
+  </form>
+
+  <div id="credits">
+    Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
+    · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
+  </div>
+
+  <div id="error" hidden></div>
+
+  <!-- gl-matrix is a classic script: it runs first and creates the global `glMatrix`.
+       Module scripts (below) always run after classic scripts like this one. -->
+  <script src="lib/gl-matrix-min.js"></script>
+  <script type="module" src="level2.js"></script>
 </body>
 </html>

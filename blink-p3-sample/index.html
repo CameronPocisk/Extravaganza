@@ -69,7 +69,7 @@
       showLevel(Number(tab.dataset.level));
     }));
 
-    // Keys 1-4 here, or forwarded from inside a level page (see main.js).
+    // Keys 1-4 here, or forwarded from inside a level page (see scene.js).
     window.addEventListener('keydown', (e) => {
       const n = Number(e.key);
       if (e.key.length === 1 && isLevel(n)) showLevel(n);

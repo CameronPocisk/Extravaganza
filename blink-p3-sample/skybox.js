@@ -2,13 +2,15 @@
 //
 // How it works:
 //   1. Six square images (one per cube face) are uploaded into ONE cube map texture.
-//   2. Each frame we draw a full-screen quad at the far plane (shaders/skybox.vert).
-//   3. For every pixel, the fragment shader (shaders/skybox.frag) turns the pixel
+//   2. Each frame we draw a full-screen quad at the far plane (shaders/skybox.vert.js).
+//   3. For every pixel, the fragment shader (shaders/skybox.frag.js) turns the pixel
 //      back into a direction in the world and samples the cube map in that direction.
 //   Because we drop the camera's translation, the sky turns when the camera orbits
 //   but never gets closer: it looks infinitely far away.
 
-import { loadText, loadImage, createProgram, getUniforms } from './helpers.js';
+import { loadImage, createProgram, getUniforms } from './helpers.js';
+import skyboxVertexSource from './shaders/skybox.vert.js';
+import skyboxFragmentSource from './shaders/skybox.frag.js';
 
 const { mat4 } = glMatrix;
 
@@ -20,12 +22,8 @@ const STAR_FACES = ['px', 'nx', 'py', 'ny', 'pz', 'nz'].map(
 export class Skybox {
   /** Load the shaders and the six face images, then build everything on the GPU. */
   static async create(gl, faceUrls = STAR_FACES) {
-    const [vertexSource, fragmentSource, ...images] = await Promise.all([
-      loadText('shaders/skybox.vert'),
-      loadText('shaders/skybox.frag'),
-      ...faceUrls.map(loadImage),
-    ]);
-    return new Skybox(gl, vertexSource, fragmentSource, images);
+    const images = await Promise.all(faceUrls.map(loadImage));
+    return new Skybox(gl, skyboxVertexSource, skyboxFragmentSource, images);
   }
 
   constructor(gl, vertexSource, fragmentSource, images) {

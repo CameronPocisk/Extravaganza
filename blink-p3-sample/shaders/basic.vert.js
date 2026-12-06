@@ -1,4 +1,4 @@
-#version 300 es
+const shaderSource = String.raw`#version 300 es
 // basic.vert — STUDENT FILE. Transforms each vertex and passes data to the fragment shader.
 
 // Attribute locations are fixed here so main.js can use the same numbers
@@ -11,17 +11,28 @@ uniform mat4 uModel;         // object space -> world space
 uniform mat4 uView;          // world space  -> camera (view) space
 uniform mat4 uProjection;    // view space   -> clip space
 uniform mat3 uNormalMatrix;  // transforms normals into world space (inverse transpose of uModel)
+uniform float uTime;          // seconds, used for the subtle vertex pulse
+uniform bool uPulseX;
+uniform bool uPulseY;
+uniform bool uPulseZ;
 
 out vec2 vTexCoord;
 out vec3 vWorldNormal;   // not used yet; ready for lighting
 out vec3 vWorldPosition; // not used yet; ready for lighting
 
 void main() {
-  vec4 worldPosition = uModel * vec4(aPosition, 1.0);
+  float amount = 0.20 * sin(uTime * 2.5);
+  vec3 pulseScale = vec3(
+    uPulseX ? 1.0 + amount : 1.0,
+    uPulseY ? 1.0 + amount : 1.0,
+    uPulseZ ? 1.0 + amount : 1.0);
+  vec4 worldPosition = uModel * vec4(aPosition * pulseScale, 1.0);
 
   vTexCoord = aTexCoord;
-  vWorldNormal = uNormalMatrix * aNormal;
+  vWorldNormal = uNormalMatrix * (aNormal / pulseScale);
   vWorldPosition = worldPosition.xyz;
 
   gl_Position = uProjection * uView * worldPosition;
 }
+`;
+export default shaderSource;

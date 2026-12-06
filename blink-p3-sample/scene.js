@@ -20,6 +20,9 @@ import {
 } from './helpers.js';
 import { Skybox } from './skybox.js';
 import { ShadowMap } from './shadows.js';
+import { SpecialSun } from './spcialSun.js';
+import basicVertexSource from './shaders/basic.vert.js';
+import basicFragmentSource from './shaders/basic.frag.js';
 
 const { mat3, mat4, vec3 } = glMatrix;
 
@@ -50,7 +53,7 @@ const SATELLITE_SIZE = 0.22;          // scale of the cube (the ship is about 2 
 const SATELLITE_ORBIT_RADIUS = 2.1;
 const SATELLITE_ORBIT_SECONDS = 12;   // time for one lap
 
-// Must match the layout(location = N) numbers in shaders/basic.vert.
+// Must match the layout(location = N) numbers in shaders/basic.vert.js.
 const ATTRIB = { position: 0, normal: 1, texCoord: 2 };
 
 const BACKGROUND_COLOR = [0.15, 0.15, 0.17, 1.0];
@@ -83,6 +86,8 @@ let skybox;          // Skybox from skybox.js (star field)
 let shadowMap;       // ShadowMap from shadows.js (scene depth seen from the sun)
 let satellite;       // the orbiting cube, same shape as currentModel
 let currentModel = null; // what render() draws: { vao, indexCount, texture, hasUVs, buffers }
+let previousFrameTimeMs = null;
+let sunRotationDegrees = 0;
 let latestLoadId = 0;    // see loadModel()
 
 const FIRST_LEVEL = 1;   // tabs run Level 1-4 (for the number-key shortcuts)
@@ -96,6 +101,8 @@ export const DEFAULTS = Object.freeze({
   ambient: 1, shadowsOn: true,
   shininess: 48, specular: 0.45,
   texture: 'model', texture2: 'none', blend: 0.5,
+  invertColors: false,
+  pulseX: true, pulseY: true, pulseZ: true, cycleSunColors: true, sunRotationSpeed: 0,
 });
 
 // Set by startScene(): returns the current level's settings, every frame.
@@ -120,19 +127,18 @@ async function main() {
   const canvas = document.getElementById('canvas');
   gl = getWebGL2Context(canvas);
   gl.enable(gl.DEPTH_TEST);
+  const configuredSun = getSettings().specialSun;
+  if (configuredSun instanceof SpecialSun) await configuredSun.initialize(gl);
   // Back-face culling stays OFF: the teapot has open edges (around the lid and
   // spout), and culling would make the inside of those openings disappear.
 
   // Step 1: load both shader files *at the same time*, then wait for both.
   // Promise.all resolves when every promise in the list has resolved.
-  const [vertexSource, fragmentSource] = await Promise.all([
-    loadText('shaders/basic.vert'),
-    loadText('shaders/basic.frag'),
-  ]);
-  program = createProgram(gl, vertexSource, fragmentSource);
+  program = createProgram(gl, basicVertexSource, basicFragmentSource);
   uniforms = getUniforms(gl, program, [
     'uModel', 'uView', 'uProjection', 'uNormalMatrix',
     'uTexture', 'uHasTexture', 'uFallbackColor', 'uTime',
+    'uInvertColors', 'uCycleSunColor', 'uSunIntensity', 'uPulseX', 'uPulseY', 'uPulseZ',
     'uLightPosition', 'uLightColor', 'uAmbientColor', 'uCameraPosition',
     'uShininess', 'uSpecularStrength',
     'uShadowMap', 'uLightViewProjection', 'uShadowsOn', 'uLightingOn',
@@ -357,6 +363,11 @@ function getLightViewProjection(sunPosition) {
 // second) and passes the time in milliseconds since the page loaded.
 function render(timeMs) {
   const seconds = (timeMs / 1000) % TIME_WRAP_SECONDS;
+  const deltaSeconds = previousFrameTimeMs === null
+    ? 0
+    : Math.min((timeMs - previousFrameTimeMs) / 1000, 0.05);
+  previousFrameTimeMs = timeMs;
+  camera.update(deltaSeconds);
 
   // --- Where everything is this frame ---
   // The loader already centered the model and scaled it to fit in [-1, 1],
@@ -364,12 +375,19 @@ function render(timeMs) {
   const shipMatrix = mat4.create();
   // This level's settings for this frame (see startScene).
   const s = getSettings();
+  sunRotationDegrees = (sunRotationDegrees + deltaSeconds * s.sunRotationSpeed) % 360;
+  const specialSun = s.specialSun instanceof SpecialSun ? s.specialSun : null;
   const sunOn = s.sunOn;
   const shadowsOn = sunOn && s.shadowsOn;
-  const sunColor = colorToRgb(s.sunColor, s.sunIntensity);
+  const sunColor = specialSun
+    ? colorToRgb(specialSun.color, specialSun.intensity)
+    : colorToRgb(s.sunColor, s.sunIntensity);
   const starColor = s.starOn ? colorToRgb(s.starColor, s.starIntensity) : [0, 0, 0];
 
-  const sunPosition = getSunPosition(s.sunAngle, s.sunHeight);
+  const sunPosition = specialSun
+    ? specialSun.getPositionAtAngle(
+      specialSun.angle + sunRotationDegrees)
+    : getSunPosition(s.sunAngle, s.sunHeight);
   const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
   const lightViewProjection = getLightViewProjection(sunPosition);
   const objects = [
@@ -378,7 +396,7 @@ function render(timeMs) {
   ];
 
   // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
-  shadowMap.begin(lightViewProjection);
+  shadowMap.begin(lightViewProjection, seconds, s.pulseX, s.pulseY, s.pulseZ);
   for (const { model, matrix } of objects) {
     shadowMap.drawObject(model.vao, model.indexCount, matrix);
   }
@@ -416,6 +434,12 @@ function render(timeMs) {
   gl.uniformMatrix4fv(uniforms.uLightViewProjection, false, lightViewProjection);
   gl.uniform1i(uniforms.uShadowsOn, shadowsOn ? 1 : 0);
   gl.uniform1i(uniforms.uLightingOn, 1); // 0 = plain texture color, no lighting
+  gl.uniform1i(uniforms.uInvertColors, s.invertColors ? 1 : 0);
+  gl.uniform1i(uniforms.uCycleSunColor, specialSun && s.cycleSunColors ? 1 : 0);
+  gl.uniform1f(uniforms.uSunIntensity, specialSun ? specialSun.intensity : s.sunIntensity);
+  gl.uniform1i(uniforms.uPulseX, s.pulseX ? 1 : 0);
+  gl.uniform1i(uniforms.uPulseY, s.pulseY ? 1 : 0);
+  gl.uniform1i(uniforms.uPulseZ, s.pulseZ ? 1 : 0);
   gl.uniform1i(uniforms.uSunOn, sunOn ? 1 : 0);
   gl.uniform3fv(uniforms.uDirLightDirection, getStarlightDirection(s.starAngle));
   gl.uniform3fv(uniforms.uDirLightColor, starColor);
@@ -429,12 +453,17 @@ function render(timeMs) {
   const blend = texture2 ? s.blend : 0;
   drawObject(currentModel, shipMatrix, texture1, texture2, blend);
   drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
+  if (specialSun && sunOn) {
+    specialSun.draw(view, projection, seconds, s.invertColors,
+      s.pulseX, s.pulseY, s.pulseZ, s.cycleSunColors, sunPosition);
+  }
 
   // --- Sky ---
   // Drawn last: it only fills the pixels the models left empty.
   const sunDirection = vec3.normalize(vec3.create(),
     vec3.subtract(vec3.create(), sunPosition, cameraPosition));
-  skybox.draw(view, projection, seconds, sunDirection, sunOn ? sunColor : [0, 0, 0]);
+  const skySunColor = specialSun ? [0, 0, 0] : (sunOn ? sunColor : [0, 0, 0]);
+  skybox.draw(view, projection, seconds, sunDirection, skySunColor);
 
   requestAnimationFrame(render);
 }

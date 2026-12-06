@@ -1,4 +1,4 @@
-#version 300 es
+const shaderSource = String.raw`#version 300 es
 // skybox.frag — colors each background pixel from the star cube map.
 precision highp float;
 
@@ -26,3 +26,5 @@ void main() {
                          + pow(facing, 24.0) * 0.08);
   fragColor = vec4(sky * uSkyTint + sun, 1.0);
 }
+`;
+export default shaderSource;

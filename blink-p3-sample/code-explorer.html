@@ -316,13 +316,11 @@ const FILES = [
       { match: 'gl.enable(gl.DEPTH_TEST)', text: "Turns on the depth buffer: for each pixel, WebGL remembers how far away the nearest surface drawn so far is, and discards anything farther. Without it, whichever triangle is drawn last wins.\n\nBack-face culling stays off on purpose: the teapot has open edges around the lid and spout, and culling would make the inside of those openings disappear.",
         links: [gl1('enable')] },
     ] },
-  { from: 'const [vertexSource, fragmentSource]', title: 'Load and compile the shaders',
-    summary: "Step 1 of startup. Downloads both shader files at the same time, compiles them into one program, and looks up where each uniform lives.",
-    links: [w2f('shaders and GLSL', 'webgl-shaders-and-glsl'), ['MDN: Promise.all', js('Global_Objects/Promise/all')]],
+  { from: 'program = createProgram(gl, basicVertexSource, basicFragmentSource);', title: 'Compile the shader modules',
+    summary: "The vertex and fragment shader modules export GLSL source strings. Startup compiles them into one GPU program and looks up where each uniform lives.",
+    links: [w2f('shaders and GLSL', 'webgl-shaders-and-glsl')],
     notes: [
-      { match: 'await Promise.all', text: "`Promise.all` combines several Promises into one that resolves when all of them have (or rejects as soon as one fails). `await` pauses main() until then, without freezing the page. Both downloads run at once, which is faster than one after the other.\n\nThe result is an array in request order; `const [vertexSource, fragmentSource]` unpacks it into two names.",
-        links: [['MDN: Promise.all', js('Global_Objects/Promise/all')], ['MDN: await', js('Operators/await')]] },
-      { match: "loadText('shaders/basic.vert')", text: "From helpers.js: fetches a file and gives back its text. Shaders are plain text that the GPU driver compiles." },
+      { match: "import basicVertexSource from './shaders/basic.vert.js'", text: "The JavaScript shader module exports its GLSL source as a string. `createProgram` sends that string to the GPU compiler." },
       { match: 'createProgram', text: "From helpers.js: compiles both shaders and links them into one program. A GLSL error appears in the error box with its line number." },
       { match: 'getUniforms', text: "From helpers.js: looks up each uniform's location once, so `render()` can write `uniforms.uView` and so on. The names must match the shaders exactly." },
       { match: 'TODO (lighting)', text: "Every uniform you add for lighting (light direction, colors, shininess…) must be listed here too, or `uniforms.yourName` will be `undefined`." },
@@ -460,7 +458,7 @@ const FILES = [
   ] },
 
 // =====================================================================
-{ path: 'shaders/basic.vert', lang: 'glsl', who: 'you edit', you: true,
+{ path: 'shaders/basic.vert.js', lang: 'js', who: 'you edit', you: true,
   intro: "The vertex shader runs on the GPU once per vertex. Its job is to say where the vertex lands on screen (`gl_Position`) and to pass data along to the fragment shader.",
   sections: [
   { from: '#version 300 es', title: 'Version',
@@ -507,7 +505,7 @@ const FILES = [
   ] },
 
 // =====================================================================
-{ path: 'shaders/basic.frag', lang: 'glsl', who: 'you edit', you: true,
+{ path: 'shaders/basic.frag.js', lang: 'js', who: 'you edit', you: true,
   intro: "The fragment shader runs once per pixel a triangle covers and decides that pixel's color. Right now it only looks up the texture, with no lighting at all. Your lighting, texturing and material work goes here.",
   sections: [
   { from: '#version 300 es', title: 'Version and precision',

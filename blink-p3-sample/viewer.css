@@ -14,7 +14,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a;
 #controls legend label { display: inline; }
 #controls label { display: flex; align-items: center; justify-content: space-between;
                   gap: 8px; margin: 3px 0; color: #bbc; }
+#controls .axis-pulse { display: flex; align-items: center; justify-content: flex-end;
+                       gap: 12px; margin: 3px 0; color: #bbc; }
+#controls .axis-pulse label { display: inline-flex; align-items: center; justify-content: flex-start;
+                              gap: 4px; margin: 0; }
+#controls .axis-pulse input { margin: 0; }
 #controls input[type="range"] { width: 110px; }
+#controls #sun-rotation-speed { width: 80px; }
 #controls input[type="color"] { width: 40px; height: 20px; padding: 0; border: 0; background: none; }
 #controls select { width: 110px; }
 #controls #reset-lights { margin-top: 8px; }

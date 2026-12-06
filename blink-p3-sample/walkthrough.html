@@ -211,10 +211,10 @@ const FILES = [
       frame and asks the browser to call it again.</p>
       <p>Most of your Project 3 work (lighting values, UI hookups, animation) goes here, at the
       <code>TODO P3-n</code> comments.</p>` },
-  { path: 'shaders/basic.vert', lang: 'glsl', role: 'you edit this', student: true,
+  { path: 'shaders/basic.vert.js', lang: 'js', role: 'you edit this', student: true,
     intro: `<p>The <strong>vertex shader</strong> runs on the GPU once per vertex. Its job is to say where the
       vertex lands on screen (<code>gl_Position</code>) and to pass data along to the fragment shader.</p>` },
-  { path: 'shaders/basic.frag', lang: 'glsl', role: 'you edit this', student: true,
+  { path: 'shaders/basic.frag.js', lang: 'js', role: 'you edit this', student: true,
     intro: `<p>The <strong>fragment shader</strong> runs once per pixel that a triangle covers and decides
       that pixel's color. Right now it only looks up the texture. Your lighting, texturing and material
       work goes here.</p>` },
@@ -400,26 +400,9 @@ NOTES['main.js'] = [
     text: `<p>Turns on the depth buffer: for each pixel, WebGL remembers how far away the nearest surface drawn
       so far is, and discards fragments that are farther. Without it, whichever triangle is drawn last wins.</p>`,
     docs: [['MDN: gl.enable', gl1('enable')], ['WebGL2 Fundamentals: 3D orthographic (depth buffer)', w2f('webgl-3d-orthographic')]] },
-  { from: '  // Step 1: load both shader files', to: '  ]);',
-    title: 'Step 1: fetch the shader sources',
-    text: `<p>The shaders live in their own files, so we download them as text. Both requests start at once,
-      and <code>await Promise.all</code> waits until both have arrived. This is faster than fetching one,
-      waiting, then fetching the other.</p>`,
-    docs: [['MDN: Promise.all', js('Global_Objects/Promise/all')], ['MDN: await', js('Operators/await')]] },
-  { token: 'const [vertexSource, fragmentSource]',
-    title: 'Array destructuring',
-    text: `<p><code>Promise.all</code> gives back an array of results in the same order as the requests. This
-      unpacks it into two named variables.</p>`,
-    docs: [['MDN: Destructuring', js('Operators/Destructuring_assignment')]] },
-  { token: 'await Promise.all', near: 'const [vertexSource, fragmentSource]',
-    title: 'await Promise.all([...])',
-    text: `<p><code>Promise.all</code> combines several Promises into one that resolves when <em>all</em> of
-      them have resolved (or rejects as soon as one fails). <code>await</code> pauses <code>main()</code>
-      until then, without freezing the page.</p>`,
-    docs: [['MDN: Promise.all', js('Global_Objects/Promise/all')], ['MDN: Using promises', MDN + 'Web/JavaScript/Guide/Using_promises']] },
-  { from: '  program = createProgram(gl, vertexSource, fragmentSource);', to: '  ]);',
-    title: 'Compile the shaders, look up the uniforms',
-    text: `<p><code>createProgram</code> (helpers.js) compiles both shaders on the GPU and links them into one
+  { from: '  program = createProgram(gl, basicVertexSource, basicFragmentSource);',
+    title: 'Compile the shader modules, look up the uniforms',
+    text: `<p>The JavaScript shader modules export GLSL source strings. <code>createProgram</code> (helpers.js) compiles both shaders on the GPU and links them into one
       program; a GLSL error shows up in the error box with its line number.</p>
       <p><code>getUniforms</code> then looks up where each uniform lives, once, so <code>render()</code> can
       write <code>uniforms.uView</code> and so on. The names must match the shader exactly.</p>`,
@@ -698,7 +681,7 @@ NOTES['main.js'] = [
     docs: [['MDN: requestAnimationFrame', api('Window/requestAnimationFrame')]] },
 ];
 
-NOTES['shaders/basic.vert'] = [
+NOTES['shaders/basic.vert.js'] = [
   { from: '#version 300 es', until: '// basic.vert',
     title: '#version 300 es',
     text: `<p>Must be the <em>very first</em> line, with nothing before it (not even a blank line). It selects
@@ -770,7 +753,7 @@ NOTES['shaders/basic.vert'] = [
       order gives a wrong (usually blank) picture.</p>` },
 ];
 
-NOTES['shaders/basic.frag'] = [
+NOTES['shaders/basic.frag.js'] = [
   { from: '#version 300 es', until: '// Right now: the texture color only',
     title: 'Fragment shader header',
     text: `<p>The same <code>#version 300 es</code> as the vertex shader, which must come first.</p>`,

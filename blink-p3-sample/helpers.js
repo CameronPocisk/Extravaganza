@@ -188,6 +188,8 @@ const MAX_ELEVATION = Math.PI / 2 - 0.01; // stop just short of straight up/down
 export class OrbitCamera {
   constructor(canvas) {
     this.canvas = canvas;
+    this._moveKeys = new Set();
+    this._moveVelocity = vec3.create();
     this.reset();
     this._attachEvents();
   }
@@ -197,6 +199,7 @@ export class OrbitCamera {
     this.azimuth = DEFAULT_VIEW.azimuth;     // angle around the y axis (radians)
     this.elevation = DEFAULT_VIEW.elevation; // angle above the xz plane (radians)
     this.distance = DEFAULT_VIEW.distance;
+    vec3.set(this._moveVelocity, 0, 0, 0);
   }
 
   /** Camera position in world space. Useful later for specular lighting. */
@@ -211,6 +214,28 @@ export class OrbitCamera {
 
   getViewMatrix(out = mat4.create()) {
     return mat4.lookAt(out, this.getPosition(), this.target, [0, 1, 0]);
+  }
+
+  /** Advance smooth keyboard movement by delta time in seconds. */
+  update(deltaSeconds) {
+    const forward = vec3.fromValues(-Math.sin(this.azimuth), 0, -Math.cos(this.azimuth));
+    const right = vec3.fromValues(Math.cos(this.azimuth), 0, -Math.sin(this.azimuth));
+    const direction = vec3.create();
+    if (this._moveKeys.has('w')) vec3.add(direction, direction, forward);
+    if (this._moveKeys.has('s')) vec3.subtract(direction, direction, forward);
+    if (this._moveKeys.has('d')) vec3.add(direction, direction, right);
+    if (this._moveKeys.has('a')) vec3.subtract(direction, direction, right);
+    if (this._moveKeys.has('arrowup') || this._moveKeys.has(' ')) direction[1] += 1;
+    if (this._moveKeys.has('arrowdown')) direction[1] -= 1;
+    if (vec3.squaredLength(direction) > 0) vec3.normalize(direction, direction);
+
+    // Smoothly approach the desired velocity, with a slightly gentler stop.
+    const speed = Math.max(0.5, this.distance * 0.8);
+    vec3.scale(direction, direction, speed);
+    const response = vec3.squaredLength(direction) > 0 ? 12 : 7;
+    const blend = 1 - Math.exp(-response * Math.min(deltaSeconds, 0.05));
+    vec3.lerp(this._moveVelocity, this._moveVelocity, direction, blend);
+    vec3.scaleAndAdd(this.target, this.target, this._moveVelocity, deltaSeconds);
   }
 
   _attachEvents() {
@@ -252,6 +277,16 @@ export class OrbitCamera {
       // Don't steal the key while the user is typing in a form control.
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === 'r' || e.key === 'R') this.reset();
+      const key = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', ' '].includes(key)) {
+        this._moveKeys.add(key);
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => this._moveKeys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this._moveKeys.clear());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._moveKeys.clear();
     });
   }
 

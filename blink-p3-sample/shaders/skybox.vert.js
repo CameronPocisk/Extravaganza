@@ -1,4 +1,4 @@
-#version 300 es
+const shaderSource = String.raw`#version 300 es
 // skybox.vert — draws one full-screen quad (two triangles) at the far plane.
 // The fragment shader turns each pixel back into a view direction and looks the
 // color up in the star cube map, so the sky stays "infinitely far away".
@@ -13,3 +13,5 @@ void main() {
   vClipPosition = vec4(aPosition, 1.0, 1.0);
   gl_Position = vClipPosition;
 }
+`;
+export default shaderSource;

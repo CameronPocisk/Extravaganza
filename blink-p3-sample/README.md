@@ -36,8 +36,8 @@ After editing a shader, reload the page. If changes don't show up, do a hard rel
 | File | Who edits it | What it does |
 |------|--------------|--------------|
 | `main.js` | **you** | Startup, loading (shows the async sequence), render loop |
-| `shaders/basic.vert` | **you** | Vertex shader: transforms vertices, passes data to the fragment shader |
-| `shaders/basic.frag` | **you** | Fragment shader: currently texture color only |
+| `shaders/basic.vert.js` | **you** | JavaScript module exporting the GLSL vertex shader source |
+| `shaders/basic.frag.js` | **you** | JavaScript module exporting the GLSL fragment shader source |
 | `index.html` | **you** (controls) | Page layout, model dropdown, place for your UI |
 | `obj-loader.js` | provided | OBJ parser: triangulation, de-indexing, normals, centering |
 | `helpers.js` | provided | Shader, buffer and texture helpers; orbit camera |
@@ -64,3 +64,6 @@ Places where your work goes are marked with `TODO` comments, labeled by topic:
   [CS 4600](https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4) Project 4 materials
   (Cem Yuksel). The teapot is Martin Newell's 1975 Utah teapot.
 - **gl-matrix**: Brandon Jones and Colin MacKenzie IV, MIT license (see the header of `lib/gl-matrix-min.js`).
+
+
+# Level 3 

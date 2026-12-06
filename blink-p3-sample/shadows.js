@@ -7,22 +7,22 @@
 //          sun's view. If it is FARTHER from the sun than the stored depth,
 //          something is between it and the sun, so it is in shadow.
 
-import { loadText, createProgram, getUniforms } from './helpers.js';
+import { createProgram, getUniforms } from './helpers.js';
+import shadowVertexSource from './shaders/shadow.vert.js';
+import shadowFragmentSource from './shaders/shadow.frag.js';
 
 export class ShadowMap {
   static async create(gl, size = 2048) {
-    const [vertexSource, fragmentSource] = await Promise.all([
-      loadText('shaders/shadow.vert'),
-      loadText('shaders/shadow.frag'),
-    ]);
-    return new ShadowMap(gl, size, vertexSource, fragmentSource);
+    return new ShadowMap(gl, size, shadowVertexSource, shadowFragmentSource);
   }
 
   constructor(gl, size, vertexSource, fragmentSource) {
     this.gl = gl;
     this.size = size;
     this.program = createProgram(gl, vertexSource, fragmentSource);
-    this.uniforms = getUniforms(gl, this.program, ['uModel', 'uLightViewProjection']);
+    this.uniforms = getUniforms(gl, this.program, [
+      'uModel', 'uLightViewProjection', 'uTime', 'uPulseX', 'uPulseY', 'uPulseZ',
+    ]);
 
     // A depth texture to render into.
     this.texture = gl.createTexture();
@@ -51,7 +51,7 @@ export class ShadowMap {
   }
 
   /** Start PASS 1: draw into the shadow map from the sun's point of view. */
-  begin(lightViewProjection) {
+  begin(lightViewProjection, timeSeconds, pulseX, pulseY, pulseZ) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
     gl.viewport(0, 0, this.size, this.size);
@@ -62,6 +62,10 @@ export class ShadowMap {
     gl.polygonOffset(2.0, 4.0);
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.uniforms.uLightViewProjection, false, lightViewProjection);
+    gl.uniform1f(this.uniforms.uTime, timeSeconds);
+    gl.uniform1i(this.uniforms.uPulseX, pulseX ? 1 : 0);
+    gl.uniform1i(this.uniforms.uPulseY, pulseY ? 1 : 0);
+    gl.uniform1i(this.uniforms.uPulseZ, pulseZ ? 1 : 0);
   }
 
   /** Draw one object into the shadow map. Its VAO must have positions at location 0. */

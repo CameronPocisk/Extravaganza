@@ -1,4 +1,4 @@
-#version 300 es
+const shaderSource = String.raw`#version 300 es
 // basic.frag — STUDENT FILE. Decides the color of each pixel.
 // Now: Blinn-Phong lighting from a point light (the sun), with shadow mapping.
 precision highp float;
@@ -12,11 +12,14 @@ uniform sampler2D uTexture;
 uniform sampler2D uTexture2;  // second texture to blend in (Level 2)
 uniform float uTextureBlend;  // 0 = only uTexture, 1 = only uTexture2
 uniform bool uHasTexture;     // false if the model has no texture coordinates
+uniform bool uInvertColors;   // Level 3: invert the final shader color
 uniform vec3 uFallbackColor;  // used when uHasTexture is false
 uniform float uTime;          // seconds, wraps around every 1000 s (see main.js)
 
 // --- Light 1: the sun, a POINT light (has a position; light spreads out from it) ---
 uniform bool uSunOn;
+uniform bool uCycleSunColor; // true for Level 3's animated SpecialSun
+uniform float uSunIntensity;
 uniform vec3 uLightPosition;  // world space
 uniform vec3 uLightColor;
 uniform vec3 uAmbientColor;   // faint light from everywhere, so shadows aren't pure black
@@ -75,6 +78,11 @@ vec3 blinnPhong(vec3 normal, vec3 toLight, vec3 toCamera, vec3 baseColor) {
   return baseColor * diffuse + vec3(specular);
 }
 
+vec3 hsvToRgb(float hue) {
+  return clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0,
+               0.0, 1.0);
+}
+
 void main() {
   //base color for the pixel comes from the texture, if a texture is present
   //  else a fallback color
@@ -83,6 +91,7 @@ void main() {
       : uFallbackColor;
 
   if (!uLightingOn) {
+    if (uInvertColors) baseColor = vec3(1.0) - baseColor;
     fragColor = vec4(baseColor, 1.0);
     return;
   }
@@ -96,11 +105,19 @@ void main() {
   // Sun (point light): direction depends on where this pixel is. Casts shadows.
   if (uSunOn) {
     vec3 toSun = normalize(uLightPosition - vWorldPosition);
-    color += sunVisibility(normal, toSun) * uLightColor * blinnPhong(normal, toSun, toCamera, baseColor);
+    vec3 sunColor = uLightColor;
+    if (uCycleSunColor) {
+      float pulse = 1.0 + 0.04 * sin(uTime * 2.0);
+      sunColor = hsvToRgb(fract(uTime * 0.1)) * uSunIntensity * pulse;
+    }
+    color += sunVisibility(normal, toSun) * sunColor * blinnPhong(normal, toSun, toCamera, baseColor);
   }
 
   // Starlight (directional light): the same direction for every pixel.
   color += uDirLightColor * blinnPhong(normal, uDirLightDirection, toCamera, baseColor);
 
+  if (uInvertColors) color = vec3(1.0) - clamp(color, 0.0, 1.0);
   fragColor = vec4(color, 1.0);
 }
+`;
+export default shaderSource;

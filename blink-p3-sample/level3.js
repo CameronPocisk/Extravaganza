@@ -1,0 +1,57 @@
+// Level 3: toggle color inversion in the fragment shader.
+import { startScene, DEFAULTS } from './scene.js';
+import { SpecialSun } from './spcialSun.js';
+
+const SETTINGS_KEY = 'extravaganza-level3';
+const settings = { ...DEFAULTS, ...loadSavedSettings() };
+settings.specialSun = new SpecialSun();
+const invertCheckbox = document.getElementById('invert-colors');
+const pulseXCheckbox = document.getElementById('pulse-x');
+const pulseYCheckbox = document.getElementById('pulse-y');
+const pulseZCheckbox = document.getElementById('pulse-z');
+const sunCycleCheckbox = document.getElementById('sun-cycle-on');
+const sunRotationSlider = document.getElementById('sun-rotation-speed');
+
+invertCheckbox.checked = settings.invertColors;
+pulseXCheckbox.checked = settings.pulseX;
+pulseYCheckbox.checked = settings.pulseY;
+pulseZCheckbox.checked = settings.pulseZ;
+sunCycleCheckbox.checked = settings.cycleSunColors;
+sunRotationSlider.value = settings.sunRotationSpeed;
+
+for (const [checkbox, setting] of [
+  [invertCheckbox, 'invertColors'],
+  [pulseXCheckbox, 'pulseX'],
+  [pulseYCheckbox, 'pulseY'],
+  [pulseZCheckbox, 'pulseZ'],
+  [sunCycleCheckbox, 'cycleSunColors'],
+]) {
+  checkbox.addEventListener('change', () => {
+    settings[setting] = checkbox.checked;
+    saveSettings();
+  });
+}
+
+sunRotationSlider.addEventListener('input', () => {
+  settings.sunRotationSpeed = Number(sunRotationSlider.value);
+  saveSettings();
+});
+
+startScene(() => settings);
+
+function saveSettings() {
+  try {
+    sessionStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      invertColors: settings.invertColors,
+      pulseX: settings.pulseX,
+      pulseY: settings.pulseY,
+      pulseZ: settings.pulseZ,
+      cycleSunColors: settings.cycleSunColors,
+      sunRotationSpeed: settings.sunRotationSpeed,
+    }));
+  } catch { /* ignore */ }
+}
+
+function loadSavedSettings() {
+  try { return JSON.parse(sessionStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; }
+}

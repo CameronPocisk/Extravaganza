@@ -7,17 +7,49 @@
   <link rel="stylesheet" href="viewer.css">
 </head>
 <body data-level="4">
-  <!-- Placeholder: Level 4 isn't built yet. When it is, copy level1.html, change data-level, and load a new levelN.js. -->
-  <div class="placeholder">Level 4: coming soon</div>
+  <canvas id="canvas"></canvas>
 
-  <script>
-    // Number keys switch levels even while this page has focus (handled by index.html).
-    window.addEventListener('keydown', (e) => {
-      const n = Number(e.key);
-      if (e.key.length === 1 && n >= 1 && n <= 4 && window.parent !== window) {
-        window.parent.postMessage({ level: n }, '*');
-      }
-    });
-  </script>
+  <div id="panel">
+    <select id="model-select" aria-label="Model">
+      <option value="ranger" selected>Ranger</option>
+      <option value="ship">Ship</option>
+      <option value="spot">Spot</option>
+      <option value="teapot">Teapot</option>
+    </select>
+    <button id="reset-view" type="button">Reset view</button>
+    <div id="status" hidden></div>
+  </div>
+
+  <form id="controls" onsubmit="return false">
+    <fieldset>
+      <legend>Shader</legend>
+      <label>Invert colors <input id="invert-colors" type="checkbox"></label>
+      <label>Invert odd normals <input id="invert-odd-normals" type="checkbox"></label>
+      <label>Wobble <input id="wobble-on" type="checkbox"></label>
+      <label>Shift texture <input id="texture-shift-on" type="checkbox"></label>
+      <div class="axis-pulse">
+        <span>Pulse:</span>
+        <label>X <input id="pulse-x" type="checkbox"></label>
+        <label>Y <input id="pulse-y" type="checkbox"></label>
+        <label>Z <input id="pulse-z" type="checkbox"></label>
+      </div>
+      <label>Cycle sun colors <input id="sun-cycle-on" type="checkbox"></label>
+      <label>Sun speed
+        <input id="sun-rotation-speed" type="range" min="0" max="100" step="0.1">
+      </label>
+    </fieldset>
+  </form>
+
+  <div id="credits">
+    Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
+    · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
+    · <a href="https://skfb.ly/o8vEr" target="_blank" rel="noopener">Interstellar Ranger One</a> by Max Vizell
+    (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), textures combined into one atlas
+  </div>
+
+  <div id="error" hidden></div>
+
+  <script src="lib/gl-matrix-min.js"></script>
+  <script type="module" src="level4.js"></script>
 </body>
 </html>

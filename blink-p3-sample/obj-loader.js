@@ -1,4 +1,4 @@
-// obj-loader.js — PROVIDED. You may read this file, but you should not need to change it.
+// obj-loader.js — parses Wavefront OBJ geometry for the WebGL renderer.
 //
 // Turns the text of a Wavefront OBJ file into flat typed arrays that WebGL can draw:
 //
@@ -7,12 +7,14 @@
 //     normals:   Float32Array  (x, y, z per vertex)
 //     uvs:       Float32Array  (u, v per vertex)
 //     indices:   Uint32Array   (3 per triangle, for gl.drawElements)
+//     groups:    material index ranges, in the same order as the OBJ faces
 //     hasUVs:    boolean       (false if the file had no texture coordinates)
 //   }
 //
 // Supported: v, vt, vn and f lines; faces written as v, v/vt, v//vn or v/vt/vn;
 // faces with any number of corners (they are split into triangles).
-// Ignored: groups, smoothing groups, materials, comments and anything else.
+// Ignored: groups, smoothing groups, comments and anything else. usemtl labels
+// are retained as draw groups; the caller loads their MTL textures.
 // Not supported: negative (relative) indices; the loader throws a clear error instead.
 
 /**
@@ -29,6 +31,7 @@ export function parseOBJ(text) {
   const fileUVs = [];       // [[u, v], ...]
   const fileNormals = [];   // [[x, y, z], ...]
   const faces = [];         // each face is a list of corners {v, vt, vn} (0-based; -1 = missing)
+  let currentMaterial = null;
 
   // Splitting on \r?\n handles files saved on Windows (CRLF), like teapot.obj.
   const lines = text.split(/\r?\n/);
@@ -48,7 +51,9 @@ export function parseOBJ(text) {
       fileNormals.push([+parts[1], +parts[2], +parts[3]]);
     } else if (keyword === 'f') {
       const corners = parts.slice(1).map((token) => parseCorner(token, lineNumber + 1));
-      faces.push(corners);
+      faces.push({ corners, material: currentMaterial });
+    } else if (keyword === 'usemtl') {
+      currentMaterial = parts.slice(1).join(' ');
     }
     // Every other keyword (g, o, s, mtllib, usemtl, ...) is ignored.
   }
@@ -60,9 +65,9 @@ export function parseOBJ(text) {
   // This is correct for convex faces, which is what modeling tools export.
   // ---------------------------------------------------------------------------
   const triangles = []; // each triangle is [corner, corner, corner]
-  for (const corners of faces) {
+  for (const { corners, material } of faces) {
     for (let i = 1; i + 1 < corners.length; i++) {
-      triangles.push([corners[0], corners[i], corners[i + 1]]);
+      triangles.push({ corners: [corners[0], corners[i], corners[i + 1]], material });
     }
   }
 
@@ -78,7 +83,7 @@ export function parseOBJ(text) {
   // position can turn into several WebGL vertices at texture seams (see Step 4),
   // and they must all share the same normal or the seam would show in the lighting.
   // ---------------------------------------------------------------------------
-  const needsComputedNormals = triangles.some((tri) => tri.some((c) => c.vn < 0));
+  const needsComputedNormals = triangles.some(({ corners }) => corners.some((c) => c.vn < 0));
   const computedNormals = needsComputedNormals
     ? computeSmoothNormals(filePositions, triangles)
     : null;
@@ -106,7 +111,9 @@ export function parseOBJ(text) {
   const indices = [];
   const vertexIdByKey = new Map();
 
-  for (const tri of triangles) {
+  const groups = [];
+  for (const { corners: tri, material } of triangles) {
+    const start = indices.length;
     for (const corner of tri) {
       const key = `${corner.v}/${corner.vt}/${corner.vn}`;
       let id = vertexIdByKey.get(key);
@@ -134,6 +141,8 @@ export function parseOBJ(text) {
       }
       indices.push(id);
     }
+    if (groups.length && groups[groups.length - 1].material === material) groups[groups.length - 1].count += 3;
+    else groups.push({ material, start, count: 3 });
   }
 
   // ---------------------------------------------------------------------------
@@ -151,6 +160,7 @@ export function parseOBJ(text) {
     normals: new Float32Array(normals),
     uvs: new Float32Array(uvs),
     indices: new Uint32Array(indices),
+    groups,
     hasUVs,
   };
 }
@@ -190,7 +200,7 @@ function lookup(list, i, what) {
 function computeSmoothNormals(filePositions, triangles) {
   const sums = filePositions.map(() => [0, 0, 0]);
 
-  for (const [a, b, c] of triangles) {
+  for (const { corners: [a, b, c] } of triangles) {
     const pa = filePositions[a.v];
     const pb = filePositions[b.v];
     const pc = filePositions[c.v];

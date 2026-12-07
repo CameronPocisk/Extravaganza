@@ -1,8 +1,4 @@
-// blackhole.js — draws a black hole with an accretion disk (Level 4 scenery).
-//
-// It is one full-screen pass drawn AFTER the ship and the sky. Each pixel traces a
-// light ray past the hole (see shaders/blackhole.frag.js) and writes its own depth,
-// so the ship correctly passes in front of and behind the hole.
+// Screen-space black hole and accretion disk for Level 4.
 
 import { createProgram, getUniforms } from './helpers.js';
 import blackholeVertexSource from './shaders/blackhole.vert.js';
@@ -32,7 +28,6 @@ export class BlackHole {
       'uTime', 'uDiskRotation', 'uSkybox',
     ]);
 
-    // Full-screen quad: two triangles covering clip space.
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     this.buffer = gl.createBuffer();
@@ -44,10 +39,10 @@ export class BlackHole {
     gl.bindVertexArray(null);
   }
 
-  /** Where the disk's light comes from, for lighting the ship. */
+  /** Position of the disk light. */
   get lightPosition() { return this.center; }
 
-  /** Draw the hole over the sky. `skyboxTexture` is the star cube map (for lensing). */
+  /** Draw the hole using the skybox for gravitational lensing. */
   draw({ view, projection, cameraPosition, seconds, diskRotation = 0, skyboxTexture }) {
     const gl = this.gl;
     const viewProjection = mat4.multiply(mat4.create(), projection, view);

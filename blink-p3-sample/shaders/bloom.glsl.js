@@ -1,5 +1,4 @@
-// bloom.glsl.js — the shaders for the bloom (glow) post-process in bloom.js.
-// All of them draw one full-screen triangle and read from a texture.
+// Full-screen shaders for the bloom post-process.
 
 export const bloomVertexSource = String.raw`#version 300 es
 // One triangle that covers the whole screen (corners at -1,-1 / 3,-1 / -1,3).
@@ -11,7 +10,7 @@ void main() {
 }
 `;
 
-// Step 1: keep only the bright parts of the image.
+// Extract bright areas.
 export const brightFragmentSource = String.raw`#version 300 es
 precision highp float;
 in vec2 vUV;
@@ -26,8 +25,7 @@ void main() {
 }
 `;
 
-// Step 2: blur, once sideways and once up-down (a "separable" Gaussian blur:
-// two 1D blurs give the same result as one 2D blur, much more cheaply).
+// Blur horizontally and vertically.
 export const blurFragmentSource = String.raw`#version 300 es
 precision highp float;
 in vec2 vUV;
@@ -35,7 +33,7 @@ uniform sampler2D uImage;
 uniform vec2 uDirection;    // one texel step, along x or y
 out vec4 fragColor;
 void main() {
-  // 9 taps, Gaussian weights (they add up to 1).
+  // Separable Gaussian blur.
   float w[5] = float[](0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216);
   vec3 sum = texture(uImage, vUV).rgb * w[0];
   for (int i = 1; i < 5; i++) {
@@ -47,7 +45,7 @@ void main() {
 }
 `;
 
-// Step 3: put the scene on screen with the blurred glow added on top.
+// Composite the scene and glow.
 export const compositeFragmentSource = String.raw`#version 300 es
 precision highp float;
 in vec2 vUV;

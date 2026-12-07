@@ -1,11 +1,4 @@
-// shadows.js — a shadow map: the scene's depth as seen from the sun.
-//
-// Shadow mapping takes two passes every frame:
-//   PASS 1 (this file): render the scene from the sun into a depth texture.
-//          Each texel stores "the distance to the closest thing the sun sees".
-//   PASS 2 (basic.frag): for each pixel on screen, find where it lands in the
-//          sun's view. If it is FARTHER from the sun than the stored depth,
-//          something is between it and the sun, so it is in shadow.
+// Depth map used for sun shadows.
 
 import { createProgram, getUniforms } from './helpers.js';
 import shadowVertexSource from './shaders/shadow.vert.js';
@@ -24,12 +17,9 @@ export class ShadowMap {
       'uModel', 'uLightViewProjection', 'uTime', 'uPulseX', 'uPulseY', 'uPulseZ',
     ]);
 
-    // A depth texture to render into.
     this.texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
-    // COMPARE mode: sampling it with a sampler2DShadow returns "lit fraction"
-    // (0..1) instead of a raw depth, and LINEAR gives free soft-ish edges.
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -37,7 +27,6 @@ export class ShadowMap {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-    // A framebuffer whose only attachment is that depth texture (no color).
     this.framebuffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.texture, 0);
@@ -50,14 +39,13 @@ export class ShadowMap {
     }
   }
 
-  /** Start PASS 1: draw into the shadow map from the sun's point of view. */
+  /** Begin the shadow pass. */
   begin(lightViewProjection, timeSeconds, pulseX, pulseY, pulseZ) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
     gl.viewport(0, 0, this.size, this.size);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    // Push depths slightly away from the sun so surfaces don't shadow
-    // themselves in a striped pattern ("shadow acne").
+    // Reduce shadow acne.
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2.0, 4.0);
     gl.useProgram(this.program);
@@ -68,7 +56,7 @@ export class ShadowMap {
     gl.uniform1i(this.uniforms.uPulseZ, pulseZ ? 1 : 0);
   }
 
-  /** Draw one object into the shadow map. Its VAO must have positions at location 0. */
+  /** Add an object to the shadow map. */
   drawObject(vao, indexCount, modelMatrix) {
     const gl = this.gl;
     gl.uniformMatrix4fv(this.uniforms.uModel, false, modelMatrix);
@@ -77,7 +65,7 @@ export class ShadowMap {
     gl.bindVertexArray(null);
   }
 
-  /** End PASS 1: go back to drawing on the screen. */
+  /** Restore the default framebuffer. */
   end() {
     const gl = this.gl;
     gl.disable(gl.POLYGON_OFFSET_FILL);

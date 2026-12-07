@@ -1,21 +1,5 @@
-// obj-loader.js — parses Wavefront OBJ geometry for the WebGL renderer.
-//
-// Turns the text of a Wavefront OBJ file into flat typed arrays that WebGL can draw:
-//
-//   {
-//     positions: Float32Array  (x, y, z per vertex)
-//     normals:   Float32Array  (x, y, z per vertex)
-//     uvs:       Float32Array  (u, v per vertex)
-//     indices:   Uint32Array   (3 per triangle, for gl.drawElements)
-//     groups:    material index ranges, in the same order as the OBJ faces
-//     hasUVs:    boolean       (false if the file had no texture coordinates)
-//   }
-//
-// Supported: v, vt, vn and f lines; faces written as v, v/vt, v//vn or v/vt/vn;
-// faces with any number of corners (they are split into triangles).
-// Ignored: groups, smoothing groups, comments and anything else. usemtl labels
-// are retained as draw groups; the caller loads their MTL textures.
-// Not supported: negative (relative) indices; the loader throws a clear error instead.
+// Parse OBJ geometry into WebGL buffers. Supports v/vt/vn/f and usemtl; negative
+// (relative) indices are not supported. Material textures are loaded by the caller.
 
 /**
  * Parse OBJ text into WebGL-ready arrays.
@@ -24,9 +8,6 @@
  *            indices: Uint32Array, hasUVs: boolean}}
  */
 export function parseOBJ(text) {
-  // ---------------------------------------------------------------------------
-  // Step 1: read the raw lists exactly as the file stores them.
-  // ---------------------------------------------------------------------------
   const filePositions = []; // [[x, y, z], ...]
   const fileUVs = [];       // [[u, v], ...]
   const fileNormals = [];   // [[x, y, z], ...]
@@ -45,7 +26,6 @@ export function parseOBJ(text) {
     if (keyword === 'v') {
       filePositions.push([+parts[1], +parts[2], +parts[3]]);
     } else if (keyword === 'vt') {
-      // Some exporters write a third texture coordinate (w); we only need u and v.
       fileUVs.push([+parts[1], +parts[2]]);
     } else if (keyword === 'vn') {
       fileNormals.push([+parts[1], +parts[2], +parts[3]]);
@@ -55,15 +35,10 @@ export function parseOBJ(text) {
     } else if (keyword === 'usemtl') {
       currentMaterial = parts.slice(1).join(' ');
     }
-    // Every other keyword (g, o, s, mtllib, usemtl, ...) is ignored.
+    // Ignore groups, smoothing groups, and material-library declarations.
   }
 
-  // ---------------------------------------------------------------------------
-  // Step 2: split every face into triangles ("fan triangulation").
-  //
-  // A face with corners 0,1,2,3,4 becomes triangles (0,1,2), (0,2,3), (0,3,4).
-  // This is correct for convex faces, which is what modeling tools export.
-  // ---------------------------------------------------------------------------
+  // Fan-triangulate each face.
   const triangles = []; // each triangle is [corner, corner, corner]
   for (const { corners, material } of faces) {
     for (let i = 1; i + 1 < corners.length; i++) {
@@ -71,18 +46,7 @@ export function parseOBJ(text) {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Step 3: fill in normals if the file did not provide them.
-  //
-  // Spot has no "vn" lines at all. We compute a *smooth* normal for each file
-  // position: add up the normals of every triangle that touches it, then
-  // normalize. The cross product's length is twice the triangle's area, so
-  // bigger triangles get more say, which is usually what we want.
-  //
-  // We compute normals per *position* (not per WebGL vertex) on purpose: one
-  // position can turn into several WebGL vertices at texture seams (see Step 4),
-  // and they must all share the same normal or the seam would show in the lighting.
-  // ---------------------------------------------------------------------------
+  // Generate area-weighted smooth normals when the file has none.
   const needsComputedNormals = triangles.some(({ corners }) => corners.some((c) => c.vn < 0));
   const computedNormals = needsComputedNormals
     ? computeSmoothNormals(filePositions, triangles)
@@ -94,17 +58,8 @@ export function parseOBJ(text) {
                  'with the fallback color instead of a texture.');
   }
 
-  // ---------------------------------------------------------------------------
-  // Step 4: "de-index" into WebGL vertices.
-  //
-  // OBJ lets each corner pick a position, a UV and a normal *independently*
-  // (e.g. "12/40/7"). WebGL has only ONE index per vertex, which selects a
-  // position, UV and normal together. So every distinct combination
-  // "position/uv/normal" must become its own WebGL vertex.
-  //
-  // We remember combinations we have already created in a Map, so a corner
-  // shared by several triangles is stored once and reused through the index buffer.
-  // ---------------------------------------------------------------------------
+  // WebGL uses one index for position, UV, and normal, so split distinct OBJ corner
+  // combinations into separate vertices.
   const positions = [];
   const normals = [];
   const uvs = [];
@@ -131,9 +86,7 @@ export function parseOBJ(text) {
 
         if (corner.vt >= 0) {
           const t = lookup(fileUVs, corner.vt, 'texture coordinate');
-          // OBJ puts v = 0 at the BOTTOM of the image; WebGL's texture upload
-          // puts the first row of the image (the TOP) at v = 0. Flipping v here
-          // makes textures appear right side up.
+          // Flip v to match WebGL's image origin.
           uvs.push(t[0], 1 - t[1]);
         } else {
           uvs.push(0, 0);
@@ -145,14 +98,7 @@ export function parseOBJ(text) {
     else groups.push({ material, start, count: 3 });
   }
 
-  // ---------------------------------------------------------------------------
-  // Step 5: center the model and scale it to fit inside a cube from -1 to 1.
-  //
-  // Models come in any units: Spot is about 1 unit tall, the teapot about 30.
-  // Normalizing here means one camera setup works for every model.
-  // A uniform scale and a translation do not change normal directions,
-  // so the normals need no adjustment.
-  // ---------------------------------------------------------------------------
+  // Center and scale models to fit in [-1, 1].
   normalizeToUnitCube(positions);
 
   return {
@@ -164,8 +110,6 @@ export function parseOBJ(text) {
     hasUVs,
   };
 }
-
-// --- helpers -----------------------------------------------------------------
 
 /** Parse one face corner like "12", "12/40", "12//7" or "12/40/7" into 0-based indices. */
 function parseCorner(token, lineNumber) {

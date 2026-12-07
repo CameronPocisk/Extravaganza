@@ -38,7 +38,7 @@
     <div class="top">
       <h1>Extravaganza</h1>
       <span class="byline">Aditya Pawar & Cameron Pocisk</span>
-      <button id="info-toggle" type="button" aria-controls="header-info" aria-expanded="true">Hide info ▴</button>
+      <button id="info-toggle" type="button" aria-controls="header-info" aria-expanded="false">Show info ▾</button>
     </div>
     <div id="header-info">
     <!-- Project info: write a sentence or two about the project here. -->
@@ -69,7 +69,8 @@
       try { localStorage.setItem('extravaganza-info-hidden', hidden ? '1' : '0'); } catch { /* ignore */ }
     }
     infoToggle.addEventListener('click', () => setInfoHidden(!header.classList.contains('info-hidden')));
-    try { if (localStorage.getItem('extravaganza-info-hidden') === '1') setInfoHidden(true); } catch { /* ignore */ }
+    try { setInfoHidden(localStorage.getItem('extravaganza-info-hidden') !== '0'); }
+    catch { setInfoHidden(true); }
 
     // Tabs load levelN.html into the frame. The URL remembers the level (index.html#level1).
     const FIRST_LEVEL = 1;

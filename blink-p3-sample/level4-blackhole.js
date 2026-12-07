@@ -1,10 +1,4 @@
-// level4-blackhole.js — Level 4 (black hole version): the Ranger orbiting a black hole.
-//
-// The black hole's glowing disk is the main light. Its brightness flickers and its
-// color drifts through a palette over time, and the ship is lit by that same light.
-//
-// MUSIC HOOK: set `show.energy` (0 = quiet, 1 = loud) every frame from the audio
-// analyser, and the disk and the light on the ship will pulse with it.
+// Alternate Level 4 scene with a ship orbiting a black hole.
 
 import { startScene, DEFAULTS } from './scene.js';
 import { BlackHole } from './blackhole.js';
@@ -18,8 +12,6 @@ export const show = {
   energy: 0,          // 0..1, for the music to drive
 };
 
-// --- Scene layout ------------------------------------------------------------------
-// A huge black hole with the ship far out, so the ship looks tiny next to it.
 const HOLE_SIZE = 3.2;  // event horizon radius, world units (the disk reaches ~7.5x that)
 const ORBIT = {
   radius: 32,         // world units from the hole's center (the disk ends at about 24)
@@ -28,16 +20,11 @@ const ORBIT = {
   shipScale: 1.4,     // the loaded model is about 2 units long
   bank: 0.25,         // radians: lean into the turn
 };
-// Two camera views (buttons in level4.html, or the C key):
-//   hole: a wide shot of the whole scene; zoom min keeps the camera outside the hole.
-//   ship: a chase camera that follows the ship. You can still drag to look around it;
-//         azimuthOffset is the starting angle from straight behind (shows the hole beside it).
 const VIEWS = {
   hole: { azimuth: 0.5, elevation: 0.1, distance: 64, minZoom: 12, maxZoom: 120 },
   ship: { azimuthOffset: -1.15, elevation: 0.12, distance: 8, minZoom: 3, maxZoom: 40 },
 };
 
-// Disk colors to drift through (one full cycle every PALETTE_SECONDS).
 const PALETTE = [
   [1.0, 0.75, 0.45],  // warm gold
   [1.0, 0.95, 0.9],   // white-hot
@@ -99,8 +86,6 @@ const settings = {
 
 startScene(() => settings);
 
-// --- The ship's orbit -----------------------------------------------------------------
-
 /** Ship model matrix at time `seconds`: on a tilted circle, nose pointing along the path. */
 function getShipMatrix(seconds) {
   const angle = (seconds / ORBIT.seconds) * 2 * Math.PI;
@@ -111,8 +96,6 @@ function getShipMatrix(seconds) {
   mat4.rotateZ(m, m, -ORBIT.bank);                                 // lean into the turn
   return mat4.scale(m, m, [ORBIT.shipScale, ORBIT.shipScale, ORBIT.shipScale]);
 }
-
-// --- Camera views -----------------------------------------------------------------------
 
 function setView(mode) {
   viewMode = mode;
@@ -157,8 +140,6 @@ function followShip(seconds) {
   chase.lastAzimuth = camera.azimuth;
   camera.target = position;
 }
-
-// --- Flickering, color-drifting light ------------------------------------------------
 
 function updateLights(seconds) {
   // Slow color drift through the palette.

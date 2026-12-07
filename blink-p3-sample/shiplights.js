@@ -1,8 +1,4 @@
-// shiplights.js — blinking navigation lights and engine glow on the Ranger.
-//
-// Each light is a point in the SHIP's own (model) space. Every frame we move it into
-// the world with the ship's model matrix, so the lights ride along with the ship,
-// then draw it as a glowing point sprite (shaders/glowpoint.*).
+// Ranger navigation lights and engine glow.
 
 import { createProgram, getUniforms } from './helpers.js';
 import glowVertexSource from './shaders/glowpoint.vert.js';
@@ -10,8 +6,7 @@ import glowFragmentSource from './shaders/glowpoint.frag.js';
 
 const { mat4, vec3 } = glMatrix;
 
-// Positions are in the loaded model's space: centered, longest side 2, nose toward +z.
-// Like real aircraft: red on the left (port) wingtip, green on the right (starboard).
+// Positions are in the centered model's local space; its nose points along +z.
 const LIGHTS = [
   { name: 'port',      position: [0.56, -0.11, -0.29],  color: [1.0, 0.12, 0.1],  size: 0.12 },
   { name: 'starboard', position: [-0.56, -0.09, -0.29], color: [0.1, 1.0, 0.3],   size: 0.12 },
@@ -21,13 +16,12 @@ const LIGHTS = [
   { name: 'cockpit',   position: [0.0, 0.1, -0.1],      color: [1.0, 0.8, 0.55],  size: 0.16 },
 ];
 
-/** How bright each light is at time t (seconds): the blink patterns. */
 function intensity(name, t, energy) {
   switch (name) {
     case 'port':
-    case 'starboard': return 1.6;                              // steady
-    case 'beacon':    return 0.4 + 1.6 * Math.pow(Math.max(Math.sin(t * Math.PI * 1.2), 0), 3); // slow pulse
-    case 'strobe': {                                           // double flash every 1.6 s
+    case 'starboard': return 1.6;
+    case 'beacon':    return 0.4 + 1.6 * Math.pow(Math.max(Math.sin(t * Math.PI * 1.2), 0), 3);
+    case 'strobe': {
       const f = t % 1.6;
       return (f < 0.05 || (f > 0.16 && f < 0.21)) ? 4.0 : 0.0;
     }
@@ -43,7 +37,6 @@ export class ShipLights {
     this.program = createProgram(gl, glowVertexSource, glowFragmentSource);
     this.uniforms = getUniforms(gl, this.program, ['uViewProjection', 'uPixelsPerUnit', 'uMinPixels']);
 
-    // One interleaved buffer: position (3), color + intensity (4), size (1) per light.
     this.data = new Float32Array(LIGHTS.length * 8);
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -57,10 +50,7 @@ export class ShipLights {
     gl.bindVertexArray(null);
   }
 
-  /**
-   * Draw the lights for a ship placed with `shipMatrix`.
-   * `shipScale`: how much the ship is scaled (glow sizes are given for an unscaled model).
-   */
+  /** Draw lights transformed by the ship's model matrix. */
   draw({ view, projection, seconds }, shipMatrix, shipScale = 1, energy = 0) {
     const gl = this.gl;
     const world = vec3.create();
@@ -78,7 +68,7 @@ export class ShipLights {
   }
 }
 
-/** Shared by the ship lights and the dust: additive point sprites, depth-tested, no depth writes. */
+/** Draw depth-tested additive point sprites. */
 export function drawGlowPoints(gl, layer, view, projection, count, minPixels) {
   const viewProjection = mat4.multiply(mat4.create(), projection, view);
   gl.useProgram(layer.program);
@@ -87,8 +77,8 @@ export function drawGlowPoints(gl, layer, view, projection, count, minPixels) {
   gl.uniform1f(layer.uniforms.uMinPixels, minPixels * (window.devicePixelRatio || 1));
 
   gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE);   // additive: light adds up
-  gl.depthMask(false);            // hidden behind solid things, but doesn't hide anything
+  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.depthMask(false);
   gl.bindVertexArray(layer.vao);
   gl.drawArrays(gl.POINTS, 0, count);
   gl.bindVertexArray(null);

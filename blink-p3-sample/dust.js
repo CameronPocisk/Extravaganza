@@ -1,8 +1,4 @@
-// dust.js — a field of dust specks orbiting the black hole, lit by its disk.
-//
-// The specks are created once (random orbits); their motion and lighting happen in
-// shaders/dust.vert.js. They're drawn as glowing points with the same fragment shader
-// as the ship lights.
+// Dust particles around the black hole, rendered as glowing points.
 
 import { createProgram, getUniforms } from './helpers.js';
 import dustVertexSource from './shaders/dust.vert.js';
@@ -21,8 +17,7 @@ export class DustField {
       'uTime', 'uCenter', 'uHoleSize', 'uLightColor',
     ]);
 
-    // Random orbits. `inner`/`outer` are in multiples of the hole size; more specks
-    // close to the disk plane, and the cloud gets thicker farther out.
+    // Store each particle's radius, phase, height, and seed.
     const orbits = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
       const radius = holeSize * (inner + (outer - inner) * Math.pow(Math.random(), 0.8));
@@ -40,7 +35,6 @@ export class DustField {
     gl.bindVertexArray(null);
   }
 
-  /** `lightColor`: the disk's current color times brightness (rgb). */
   draw({ view, projection, seconds }, lightColor) {
     const gl = this.gl;
     gl.useProgram(this.program);
@@ -52,7 +46,6 @@ export class DustField {
   }
 }
 
-/** A normally distributed random number (mean 0, spread 1). */
 function gaussian() {
   return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 }

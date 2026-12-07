@@ -1,6 +1,5 @@
 const shaderSource = String.raw`#version 300 es
-// basic.frag — STUDENT FILE. Decides the color of each pixel.
-// Now: Blinn-Phong lighting from a point light (the sun), with shadow mapping.
+// Blinn-Phong lighting, shadows, and texture blending.
 precision highp float;
 precision highp sampler2DShadow;
 
@@ -16,7 +15,6 @@ uniform bool uInvertColors;   // Level 3: invert the final shader color
 uniform vec3 uFallbackColor;  // used when uHasTexture is false
 uniform float uTime;          // seconds, wraps around every 1000 s (see main.js)
 
-// --- Light 1: the sun, a POINT light (has a position; light spreads out from it) ---
 uniform bool uSunOn;
 uniform bool uCycleSunColor; // true for Level 3's animated SpecialSun
 uniform float uSunIntensity;
@@ -25,15 +23,12 @@ uniform vec3 uLightColor;
 uniform vec3 uAmbientColor;   // faint light from everywhere, so shadows aren't pure black
 uniform vec3 uCameraPosition; // needed for specular highlights
 
-// --- Light 2: starlight, a DIRECTIONAL light (only a direction; same everywhere) ---
 uniform vec3 uDirLightDirection; // unit vector pointing TOWARD the light
 uniform vec3 uDirLightColor;     // (0,0,0) when switched off
 
-// --- Material ---
 uniform float uShininess;     // bigger = smaller, sharper highlight
 uniform float uSpecularStrength;
 
-// --- Shadows ---
 uniform sampler2DShadow uShadowMap;  // depth of the scene as seen from the sun
 uniform mat4 uLightViewProjection;   // world space -> the sun's clip space
 uniform bool uShadowsOn;
@@ -83,8 +78,6 @@ vec3 hsvToRgb(float hue) {
 }
 
 void main() {
-  //base color for the pixel comes from the texture, if a texture is present
-  //  else a fallback color
   vec3 baseColor = uHasTexture
       ? mix(texture(uTexture, vTexCoord).rgb, texture(uTexture2, vTexCoord).rgb, uTextureBlend)
       : uFallbackColor;

@@ -1,15 +1,8 @@
-// helpers.js — PROVIDED. Small WebGL utilities and an orbit camera.
-// You may read this file, but you should not need to change it.
-//
-// gl-matrix is loaded by a plain <script> tag in index.html, which creates the
-// global `glMatrix` before any module (like this one) runs.
+// WebGL utilities and the orbit camera used by the level pages.
+// gl-matrix is loaded globally before the page modules.
 const { mat4, vec3 } = glMatrix;
 
-// =============================================================================
-// Loading files (each returns a Promise)
-// =============================================================================
-
-/** Fetch a text file (OBJ, GLSL, ...). Rejects with a helpful message on failure. */
+/** Fetch a text asset. */
 export async function loadText(url) {
   let response;
   try {
@@ -24,10 +17,7 @@ export async function loadText(url) {
   return response.text();
 }
 
-/**
- * Load an image. An <img> loads in the background, so we wrap its onload/onerror
- * callbacks in a Promise that we can `await`.
- */
+/** Load an image. */
 export function loadImage(url) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -36,10 +26,6 @@ export function loadImage(url) {
     image.src = url;
   });
 }
-
-// =============================================================================
-// Errors and canvas
-// =============================================================================
 
 /** Show an error over the canvas and log it to the console. */
 export function showError(error) {
@@ -74,10 +60,6 @@ export function resizeCanvasToDisplaySize(canvas) {
   }
 }
 
-// =============================================================================
-// Shaders
-// =============================================================================
-
 /** Compile a vertex + fragment shader pair and link them into a program. */
 export function createProgram(gl, vertexSource, fragmentSource) {
   const vs = compileShader(gl, gl.VERTEX_SHADER, vertexSource, 'vertex');
@@ -110,12 +92,7 @@ function compileShader(gl, type, source, label) {
   return shader;
 }
 
-/**
- * Look up uniform locations by name: getUniforms(gl, program, ['uView', ...])
- * returns { uView: location, ... }. A uniform the shader never uses is removed by
- * the GLSL compiler and gets location null. Setting a null location is silently
- * ignored by WebGL, so unused uniforms are harmless.
- */
+/** Return uniform locations keyed by their shader names. */
 export function getUniforms(gl, program, names) {
   const locations = {};
   for (const name of names) {
@@ -124,17 +101,7 @@ export function getUniforms(gl, program, names) {
   return locations;
 }
 
-// =============================================================================
-// Buffers and textures
-// =============================================================================
-
-/**
- * Upload one vertex attribute (e.g. positions) and connect it to an attribute
- * location in the currently bound vertex array object (VAO).
- * @param {number} location        matches layout(location = N) in the vertex shader
- * @param {Float32Array} data
- * @param {number} componentsPerVertex  3 for vec3, 2 for vec2, ...
- */
+/** Upload a vertex attribute to the currently bound VAO. */
 export function createAttributeBuffer(gl, location, data, componentsPerVertex) {
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -144,7 +111,7 @@ export function createAttributeBuffer(gl, location, data, componentsPerVertex) {
   return buffer;
 }
 
-/** Upload triangle indices. Must be called while the VAO is bound; the VAO remembers it. */
+/** Upload triangle indices to the currently bound VAO. */
 export function createIndexBuffer(gl, indices) {
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
@@ -152,10 +119,7 @@ export function createIndexBuffer(gl, indices) {
   return buffer;
 }
 
-/**
- * Upload an image as a texture with mipmaps and REPEAT wrapping.
- * REPEAT matters for the teapot, whose texture coordinates go past 1.
- */
+/** Upload an image as a repeating texture with mipmaps. */
 export function createTexture(gl, image) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -168,17 +132,7 @@ export function createTexture(gl, image) {
   return texture;
 }
 
-// =============================================================================
-// Orbit camera
-//
-//   left-drag            orbit around the target
-//   right- or shift-drag pan (move the target)
-//   mouse wheel          zoom in and out
-//   R key or reset()     back to the starting view
-//
-// The camera sits on a sphere around `target`, described by two angles and a
-// distance (spherical coordinates). getViewMatrix() turns that into a lookAt.
-// =============================================================================
+// Left-drag orbits, right/shift-drag pans, and the wheel zooms.
 
 const DEFAULT_VIEW = { azimuth: 0.6, elevation: 0.3, distance: 3.5 };
 const MIN_DISTANCE = 1.2;
@@ -188,7 +142,7 @@ const MAX_ELEVATION = Math.PI / 2 - 0.01; // stop just short of straight up/down
 export class OrbitCamera {
   constructor(canvas) {
     this.canvas = canvas;
-    // Zoom limits. A level can change these (Level 4 needs to zoom out much further).
+    // Levels can adjust these limits.
     this.minDistance = MIN_DISTANCE;
     this.maxDistance = MAX_DISTANCE;
     this._moveKeys = new Set();
@@ -205,7 +159,7 @@ export class OrbitCamera {
     vec3.set(this._moveVelocity, 0, 0, 0);
   }
 
-  /** Camera position in world space. Useful later for specular lighting. */
+  /** Camera position in world space. */
   getPosition(out = vec3.create()) {
     const c = Math.cos(this.elevation);
     vec3.set(out,

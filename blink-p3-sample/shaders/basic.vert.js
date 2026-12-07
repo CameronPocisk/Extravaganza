@@ -23,7 +23,7 @@ out vec3 vWorldNormal;   // not used yet; ready for lighting
 out vec3 vWorldPosition; // not used yet; ready for lighting
 
 void main() {
-  float amount = 0.20 * sin(uTime * 2.5);
+  float amount = 0.33 * sin(uTime * 2.5);
   vec3 pulseScale = vec3(
     uPulseX ? 1.0 + amount : 1.0,
     uPulseY ? 1.0 + amount : 1.0,

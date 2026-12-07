@@ -1,12 +1,4 @@
-// skybox.js — a star-field skybox drawn with its own shader program.
-//
-// How it works:
-//   1. Six square images (one per cube face) are uploaded into ONE cube map texture.
-//   2. Each frame we draw a full-screen quad at the far plane (shaders/skybox.vert.js).
-//   3. For every pixel, the fragment shader (shaders/skybox.frag.js) turns the pixel
-//      back into a direction in the world and samples the cube map in that direction.
-//   Because we drop the camera's translation, the sky turns when the camera orbits
-//   but never gets closer: it looks infinitely far away.
+// Star-field skybox rendered from a cube map.
 
 import { loadImage, createProgram, getUniforms } from './helpers.js';
 import skyboxVertexSource from './shaders/skybox.vert.js';
@@ -20,7 +12,7 @@ const STAR_FACES = ['px', 'nx', 'py', 'ny', 'pz', 'nz'].map(
 );
 
 export class Skybox {
-  /** Load the shaders and the six face images, then build everything on the GPU. */
+  /** Load the cube-map faces and create the skybox. */
   static async create(gl, faceUrls = STAR_FACES) {
     const images = await Promise.all(faceUrls.map(loadImage));
     return new Skybox(gl, skyboxVertexSource, skyboxFragmentSource, images);
@@ -36,7 +28,6 @@ export class Skybox {
       'uSunDirection', 'uSunColor',
     ]);
 
-    // Full-screen quad: two triangles covering clip space from -1 to 1.
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     const quad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
@@ -47,7 +38,6 @@ export class Skybox {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
-    // Cube map texture: one image per face.
     this.texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.texture);
     images.forEach((image, i) => {
@@ -61,14 +51,10 @@ export class Skybox {
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
-  /**
-   * Draw the sky. Call this AFTER the ship: thanks to LEQUAL depth testing the sky
-   * only fills pixels the ship didn't cover, so we don't shade hidden sky pixels.
-   */
+  /** Draw the background without applying camera translation. */
   draw(view, projection, timeSeconds, sunDirection, sunColor) {
     const gl = this.gl;
 
-    // Keep only the camera's rotation: zero out the translation column.
     const viewDirection = mat4.clone(view);
     viewDirection[12] = 0;
     viewDirection[13] = 0;

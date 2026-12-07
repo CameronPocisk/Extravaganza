@@ -11,8 +11,8 @@
 
   <div id="panel">
     <select id="model-select" aria-label="Model">
-      <option value="ship" selected>Ship</option>
-      <option value="spot">Spot</option>
+      <option value="ship">Ship</option>
+      <option value="spot" selected>Spot</option>
       <option value="teapot">Teapot</option>
     </select>
     <button id="reset-view" type="button">Reset view</button>
@@ -23,6 +23,9 @@
     <fieldset>
       <legend>Shader</legend>
       <label>Invert colors <input id="invert-colors" type="checkbox"></label>
+      <label>Invert odd normals <input id="invert-odd-normals" type="checkbox"></label>
+      <label>Wobble <input id="wobble-on" type="checkbox"></label>
+      <label>Shift texture <input id="texture-shift-on" type="checkbox"></label>
       <div class="axis-pulse">
         <span>Pulse:</span>
         <label>X <input id="pulse-x" type="checkbox"></label>

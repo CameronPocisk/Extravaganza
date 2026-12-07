@@ -15,6 +15,8 @@ uniform float uTime;          // seconds, used for the subtle vertex pulse
 uniform bool uPulseX;
 uniform bool uPulseY;
 uniform bool uPulseZ;
+uniform bool uTextureShiftOn;
+uniform bool uInvertOddNormals;
 
 out vec2 vTexCoord;
 out vec3 vWorldNormal;   // not used yet; ready for lighting
@@ -28,8 +30,11 @@ void main() {
     uPulseZ ? 1.0 + amount : 1.0);
   vec4 worldPosition = uModel * vec4(aPosition * pulseScale, 1.0);
 
-  vTexCoord = aTexCoord;
-  vWorldNormal = uNormalMatrix * (aNormal / pulseScale);
+  float textureOffset = uTextureShiftOn ? 0.25 * sin(uTime * 2.5) : 0.0;
+  vTexCoord = aTexCoord + vec2(textureOffset, 0.0);
+  vec3 objectNormal = aNormal / pulseScale;
+  if (uInvertOddNormals && (gl_VertexID % 2 == 1)) objectNormal = objectNormal * -.1;
+  vWorldNormal = uNormalMatrix * objectNormal;
   vWorldPosition = worldPosition.xyz;
 
   gl_Position = uProjection * uView * worldPosition;

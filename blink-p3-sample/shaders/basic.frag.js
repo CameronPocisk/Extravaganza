@@ -79,8 +79,7 @@ vec3 blinnPhong(vec3 normal, vec3 toLight, vec3 toCamera, vec3 baseColor) {
 }
 
 vec3 hsvToRgb(float hue) {
-  return clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0,
-               0.0, 1.0);
+  return clamp(abs(mod(hue * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
 }
 
 void main() {

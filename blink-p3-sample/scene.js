@@ -103,6 +103,7 @@ export const DEFAULTS = Object.freeze({
   texture: 'model', texture2: 'none', blend: 0.5,
   invertColors: false,
   pulseX: true, pulseY: true, pulseZ: true, cycleSunColors: true, sunRotationSpeed: 0,
+  wobbleOn: false, textureShiftOn: false, invertOddNormals: false,
 });
 
 // Set by startScene(): returns the current level's settings, every frame.
@@ -139,6 +140,8 @@ async function main() {
     'uModel', 'uView', 'uProjection', 'uNormalMatrix',
     'uTexture', 'uHasTexture', 'uFallbackColor', 'uTime',
     'uInvertColors', 'uCycleSunColor', 'uSunIntensity', 'uPulseX', 'uPulseY', 'uPulseZ',
+    'uTextureShiftOn',
+    'uInvertOddNormals',
     'uLightPosition', 'uLightColor', 'uAmbientColor', 'uCameraPosition',
     'uShininess', 'uSpecularStrength',
     'uShadowMap', 'uLightViewProjection', 'uShadowsOn', 'uLightingOn',
@@ -375,6 +378,15 @@ function render(timeMs) {
   const shipMatrix = mat4.create();
   // This level's settings for this frame (see startScene).
   const s = getSettings();
+  if (s.wobbleOn) {
+    // I had to mess around with these values to match the sway with the up down
+    const phase = 2 * seconds * Math.PI; // A wobble is like a puppet finger dance so up and down and side to side rotation
+    const tilt = .5 * (Math.sin(1/2 * phase)) + .5;
+    const upDownConst = .33
+    mat4.translate(shipMatrix, shipMatrix, [0, upDownConst * Math.sin(phase), 0]);
+    mat4.rotateZ(shipMatrix, shipMatrix, (tilt - 0.5) * 0.8);
+  }
+
   sunRotationDegrees = (sunRotationDegrees + deltaSeconds * s.sunRotationSpeed) % 360;
   const specialSun = s.specialSun instanceof SpecialSun ? s.specialSun : null;
   const sunOn = s.sunOn;
@@ -440,6 +452,7 @@ function render(timeMs) {
   gl.uniform1i(uniforms.uPulseX, s.pulseX ? 1 : 0);
   gl.uniform1i(uniforms.uPulseY, s.pulseY ? 1 : 0);
   gl.uniform1i(uniforms.uPulseZ, s.pulseZ ? 1 : 0);
+  gl.uniform1i(uniforms.uInvertOddNormals, s.invertOddNormals ? 1 : 0);
   gl.uniform1i(uniforms.uSunOn, sunOn ? 1 : 0);
   gl.uniform3fv(uniforms.uDirLightDirection, getStarlightDirection(s.starAngle));
   gl.uniform3fv(uniforms.uDirLightColor, starColor);
@@ -451,7 +464,7 @@ function render(timeMs) {
   const texture1 = getPickedTexture(s.texture) ?? currentModel.texture;
   const texture2 = getPickedTexture(s.texture2);
   const blend = texture2 ? s.blend : 0;
-  drawObject(currentModel, shipMatrix, texture1, texture2, blend);
+  drawObject(currentModel, shipMatrix, texture1, texture2, blend, s.textureShiftOn);
   drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
   if (specialSun && sunOn) {
     specialSun.draw(view, projection, seconds, s.invertColors,
@@ -472,7 +485,7 @@ function render(timeMs) {
  * Draw one textured object with the main (lit) program.
  * texture2 + blend: mix a second texture over the first (blend 0 = only the first).
  */
-function drawObject(model, modelMatrix, texture1, texture2, blend) {
+function drawObject(model, modelMatrix, texture1, texture2, blend, textureShiftOn = false) {
   // Normals need the inverse transpose of the model matrix so they stay
   // perpendicular to the surface under non-uniform scaling.
   const normalMatrix = mat3.normalFromMat4(mat3.create(), modelMatrix);
@@ -483,6 +496,7 @@ function drawObject(model, modelMatrix, texture1, texture2, blend) {
   gl.bindTexture(gl.TEXTURE_2D, texture1);
   gl.uniform1i(uniforms.uTexture, 0); // the sampler reads from texture unit 0
   gl.uniform1i(uniforms.uHasTexture, model.hasUVs ? 1 : 0);
+  gl.uniform1i(uniforms.uTextureShiftOn, textureShiftOn ? 1 : 0);
 
   // Second texture on unit 3 (0 = first texture, 1 = skybox, 2 = shadow map).
   gl.activeTexture(gl.TEXTURE3);

@@ -1,8 +1,4 @@
-// blackhole.js — draws a black hole with an accretion disk (Level 4 scenery).
-//
-// It is one full-screen pass drawn AFTER the ship and the sky. Each pixel traces a
-// light ray past the hole (see shaders/blackhole.frag.js) and writes its own depth,
-// so the ship correctly passes in front of and behind the hole.
+// Screen-space black hole and accretion disk for Level 4.
 
 import { createProgram, getUniforms } from './helpers.js';
 import blackholeVertexSource from './shaders/blackhole.vert.js';
@@ -29,10 +25,9 @@ export class BlackHole {
     this.uniforms = getUniforms(gl, this.program, [
       'uInverseViewProjection', 'uViewProjection', 'uCameraPosition', 'uCenter',
       'uHorizonRadius', 'uDiskInner', 'uDiskOuter', 'uDiskBrightness', 'uDiskTint',
-      'uTime', 'uSkybox',
+      'uTime', 'uDiskRotation', 'uSkybox',
     ]);
 
-    // Full-screen quad: two triangles covering clip space.
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     this.buffer = gl.createBuffer();
@@ -44,11 +39,11 @@ export class BlackHole {
     gl.bindVertexArray(null);
   }
 
-  /** Where the disk's light comes from, for lighting the ship. */
+  /** Position of the disk light. */
   get lightPosition() { return this.center; }
 
-  /** Draw the hole over the sky. `skyboxTexture` is the star cube map (for lensing). */
-  draw({ view, projection, cameraPosition, seconds, skyboxTexture }) {
+  /** Draw the hole using the skybox for gravitational lensing. */
+  draw({ view, projection, cameraPosition, seconds, diskRotation = 0, skyboxTexture }) {
     const gl = this.gl;
     const viewProjection = mat4.multiply(mat4.create(), projection, view);
     const inverse = mat4.invert(mat4.create(), viewProjection);
@@ -64,6 +59,7 @@ export class BlackHole {
     gl.uniform1f(this.uniforms.uDiskBrightness, this.brightness);
     gl.uniform3fv(this.uniforms.uDiskTint, this.tint);
     gl.uniform1f(this.uniforms.uTime, seconds);
+    gl.uniform1f(this.uniforms.uDiskRotation, diskRotation);
 
     gl.activeTexture(gl.TEXTURE1); // same unit the skybox uses
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, skyboxTexture);

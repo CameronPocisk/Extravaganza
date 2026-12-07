@@ -17,8 +17,8 @@
       <option value="teapot">Teapot</option>
     </select>
     <button id="reset-view" type="button">Reset view</button>
-    <button type="button" data-view="hole" aria-pressed="true" title="Wide shot of the black hole (C to switch)">Hole view</button>
-    <button type="button" data-view="ship" aria-pressed="false" title="Chase camera behind the ship; drag to look around (C to switch)">Ship view</button>
+    <button type="button" data-view="hole" aria-pressed="false" title="Wide shot of the black hole (C to switch)">Hole view</button>
+    <button type="button" data-view="ship" aria-pressed="true" title="Chase camera behind the ship; drag to look around (C to switch)">Ship view</button>
     <div id="status" hidden></div>
   </div>
 
@@ -36,6 +36,12 @@
         <label>Y <input id="pulse-y" type="checkbox"></label>
         <label>Z <input id="pulse-z" type="checkbox"></label>
       </div>
+      <label>Cycle sun colors <input id="sun-cycle-on" type="checkbox"></label>
+      <label>Sync sun to song <input id="audio-reactive-sun" type="checkbox"></label>
+      <p id="song-status" role="status" aria-live="polite" hidden></p>
+      <label>Sun speed
+        <input id="sun-rotation-speed" type="range" min="0" max="100" step="0.1">
+      </label>
     </fieldset>
   </form>
 
@@ -44,6 +50,10 @@
     (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), textures combined into one atlas
     · Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
     · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
+    · <a href="https://skfb.ly/o8vEr" target="_blank" rel="noopener">Interstellar Ranger One</a> by Max Vizell
+    · <a href="https://aidn.jp/nyancatsong/" target="_blank" rel="noopener">Nyan Cat song</a> by momoko
+    · <a href="https://sketchfab.com/3d-models/nyan-cat-b75b94dafc1b45bab8cba7ccff808c1e" target="_blank" rel="noopener">Nyan Cat Model</a> by BaldiBaldimore
+    (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)
   </div>
 
   <div id="error" hidden></div>

@@ -21,6 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a;
 #controls .axis-pulse input { margin: 0; }
 #controls input[type="range"] { width: 110px; }
 #controls #sun-rotation-speed { width: 80px; }
+#controls #song-status { margin: 4px 0; color: #bbc; font-size: 12px; }
 #controls input[type="color"] { width: 40px; height: 20px; padding: 0; border: 0; background: none; }
 #controls select { width: 110px; }
 #controls #reset-lights { margin-top: 8px; }

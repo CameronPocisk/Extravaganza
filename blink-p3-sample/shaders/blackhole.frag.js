@@ -1,14 +1,5 @@
 const shaderSource = String.raw`#version 300 es
-// blackhole.frag — a black hole with gravitational lensing and an accretion disk.
-//
-// For every pixel we follow a ray of light from the camera and let gravity bend it
-// (ray marching). Distances inside the loop are measured in "hole units", where the
-// event horizon has radius 1. Along the way:
-//   - if the ray falls inside the horizon, that pixel is black (the shadow);
-//   - each time it crosses the disk plane (y = 0) within the disk, it picks up glowing
-//     gas. Bent rays cross the disk ABOVE the hole too, which makes the familiar arch;
-//   - if it escapes, it samples the star skybox in its BENT direction, so the stars
-//     near the hole are warped (gravitational lensing).
+// Ray-marched black hole with gravitational lensing and an accretion disk.
 precision highp float;
 
 in vec2 vClipXY;
@@ -23,11 +14,11 @@ uniform float uDiskOuter;
 uniform float uDiskBrightness;       // flicker / music hook
 uniform vec3 uDiskTint;              // color drift hook
 uniform float uTime;
+uniform float uDiskRotation;          // extra rotation driven by the Level 4 speed control
 uniform samplerCube uSkybox;
 
 out vec4 fragColor;
 
-// --- small value-noise helpers for the swirling gas --------------------------------
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -41,15 +32,13 @@ float fbm(vec2 p) {
   return sum;
 }
 
-// Glow of the disk at point q (hole units, on the y = 0 plane), seen along rayDir.
-// Returns rgb emission in .rgb and opacity in .a.
+// Disk emission and opacity at q.
 vec4 diskSample(vec3 q, vec3 rayDir) {
   float r = length(q.xz);
   float t = clamp((r - uDiskInner) / (uDiskOuter - uDiskInner), 0.0, 1.0);
 
   // Gas orbits faster near the hole (Kepler: angular speed ~ r^-1.5).
-  float angle = atan(q.z, q.x) - uTime * 1.6 / pow(r, 1.5);
-  // Seamless streaks: sample noise on a circle so angle -pi and +pi match.
+  float angle = atan(q.z, q.x) - uDiskRotation - uTime * 1.6 / pow(r, 1.5);
   vec2 swirl = vec2(cos(angle), sin(angle)) * 2.5;
   float gas = fbm(swirl + vec2(r * 2.2, 0.0)) * 0.8 + fbm(swirl * 3.0 + r * 5.0) * 0.4;
 
@@ -97,7 +86,7 @@ void main() {
   bool escaped = true;
 
   if (impact >= INFLUENCE) {
-    // Far rays: weak-field bending, 2 / impact radians toward the hole, done in one go.
+  // Approximate bending for rays far from the hole.
     v = bendTowardHole(v, p, 2.0 / impact);
   } else {
     // Jump straight to the edge of the region where bending matters.
@@ -119,14 +108,12 @@ void main() {
       }
       if (r > INFLUENCE && dot(p, v) > 0.0) break; // on its way out
 
-      // Light bending (the photon-orbit equation of a Schwarzschild black hole,
-      // written as an extra "force" on the ray): a = -1.5 * h^2 * p / r^5.
+      // Schwarzschild ray bending: a = -1.5 * h^2 * p / r^5.
       float dt = clamp(0.06 * r, 0.015, 0.6);
       vec3 previous = p;
       v += -1.5 * h2 * p / (r2 * r2 * r) * dt;
       p += v * dt;
 
-      // Did this step cross the disk plane?
       if (previous.y * p.y < 0.0) {
         vec3 q = mix(previous, p, previous.y / (previous.y - p.y));
         float rq = length(q.xz);
@@ -139,8 +126,7 @@ void main() {
         }
       }
     }
-    // The march stops at r = INFLUENCE; add the small bending the ray would still get
-    // on the rest of its way out, so there's no visible seam at that radius.
+    // Add the remaining weak-field bend at the edge of the march region.
     if (escaped) {
       float rest = (2.0 / impact) * (1.0 - sqrt(max(1.0 - h2 / (INFLUENCE * INFLUENCE), 0.0)));
       v = bendTowardHole(normalize(v), p, rest * 0.5);
@@ -150,15 +136,12 @@ void main() {
                                 * 0.6 * exp(-12.0 * abs(closest - 1.55));
   }
 
-  // Whatever light got through comes from the stars, in the BENT direction.
   color += (1.0 - alpha) * texture(uSkybox, normalize(v)).rgb;
 
-  // Soft tone mapping so the hot gas doesn't just clip to white.
   color = vec3(1.0) - exp(-color * 1.1);
   fragColor = vec4(color, 1.0);
 
-  // Depth: where the ray hit something solid, so the ship can pass in front of or
-  // behind the hole correctly. Otherwise it's background (depth 1).
+  // Write depth at the first opaque hit so the ship can pass behind the hole.
   if (hasHit) {
     vec4 clip = uViewProjection * vec4(uCenter + hitPoint * uHorizonRadius, 1.0);
     gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);

@@ -1,15 +1,4 @@
-// bloom.js — a glow (bloom) post-process: bright things get a soft haze around them,
-// like a camera lens catching strong light.
-//
-// How it works each frame:
-//   begin(): the scene is drawn into an offscreen framebuffer instead of the screen
-//            (multisampled, so edges stay smooth).
-//   end():   1. copy (resolve) it into a texture,
-//            2. keep only the bright pixels, at half size,
-//            3. blur them (two sizes: a tight glow and a wide haze),
-//            4. draw the scene to the screen with the blur added on top.
-//
-// A level turns it on by setting `renderTarget: bloom` in its settings (see scene.js).
+// Bloom post-process for bright areas of the scene.
 
 import { createProgram, getUniforms } from './helpers.js';
 import {
@@ -35,18 +24,17 @@ export class Bloom {
     this.samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
   }
 
-  /** Called by scene.js before drawing the frame: draw into our offscreen buffer. */
+  /** Begin rendering into the offscreen framebuffer. */
   begin(width, height) {
     if (width !== this.width || height !== this.height) this._resize(width, height);
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, this.msaaFramebuffer);
   }
 
-  /** Called by scene.js after everything is drawn: add the glow and show it on screen. */
+  /** Blur bright areas and composite them onto the screen. */
   end() {
     const gl = this.gl;
     const { width, height } = this;
 
-    // 1. Resolve the multisampled image into a normal texture.
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaaFramebuffer);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.scene.framebuffer);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -54,18 +42,15 @@ export class Bloom {
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.emptyVao);
 
-    // 2. Bright parts only, at half size.
     this._pass(this.brightProgram, this.half[0], this.scene.texture, (u) => {
       gl.uniform1f(this.brightUniforms.uThreshold, this.threshold);
     }, this.brightUniforms);
 
-    // 3. Tight glow: blur at half size. Wide haze: shrink to quarter size and blur twice.
     this._blur(this.half[0], this.half[1]);
     this._copy(this.half[0], this.quarter[0]);
     this._blur(this.quarter[0], this.quarter[1]);
     this._blur(this.quarter[0], this.quarter[1]);
 
-    // 4. Scene + glow, onto the screen.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.useProgram(this.compositeProgram);
@@ -79,9 +64,6 @@ export class Bloom {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  // --- helpers ------------------------------------------------------------------------
-
-  /** Blur `a` in place, using `b` as scratch: sideways into b, then up-down back into a. */
   _blur(a, b) {
     this._pass(this.blurProgram, b, a.texture, () => {
       this.gl.uniform2f(this.blurUniforms.uDirection, 1 / a.width, 0);
@@ -91,14 +73,12 @@ export class Bloom {
     }, this.blurUniforms);
   }
 
-  /** Copy (and shrink) one texture into another target. */
   _copy(from, to) {
     this._pass(this.blurProgram, to, from.texture, () => {
       this.gl.uniform2f(this.blurUniforms.uDirection, 0, 0);
     }, this.blurUniforms);
   }
 
-  /** Run `program` over the whole of `target`, reading `inputTexture`. */
   _pass(program, target, inputTexture, setUniforms, uniforms) {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -116,14 +96,12 @@ export class Bloom {
     gl.uniform1i(location, unit);
   }
 
-  /** (Re)create all the offscreen buffers for a new canvas size. */
   _resize(width, height) {
     const gl = this.gl;
     this.width = width;
     this.height = height;
     this._deleteTargets();
 
-    // Multisampled color + depth: what the scene is actually drawn into.
     this.msaaFramebuffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msaaFramebuffer);
     this.msaaColor = gl.createRenderbuffer();

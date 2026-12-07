@@ -44,7 +44,7 @@
     <!-- Project info: write a sentence or two about the project here. -->
     <p class="about"></p>
     <div class="about">This is our Computer Graphics Project 3 where we will be making use of a space ship to demonstrate different lighting styles and scenarios by making use of space ships and other planets! Use the controls below to navigate through the levels.</div>
-    <div class="controls">Drag: orbit · Shift-drag: pan · Scroll: zoom · R: reset · 1–4: levels</div>
+    <div class="controls">Drag: orbit · Shift-drag: pan · Scroll: zoom · WASD / Space / ↓: move · R: reset · 1–4: levels<span id="level-controls"></span></div>
     </div>
 
     <nav id="tabs" role="tablist">
@@ -79,7 +79,13 @@
 
     function isLevel(n) { return Number.isInteger(n) && n >= FIRST_LEVEL && n <= LAST_LEVEL; }
 
+    // Extra controls that only some levels have, added to the controls line.
+    const LEVEL_CONTROLS = {
+      4: ' · C: hole / ship view',
+    };
+
     function showLevel(level) {
+      document.getElementById('level-controls').textContent = LEVEL_CONTROLS[level] || '';
       frame.src = `level${level}.html`;
       tabs.forEach((tab) => {
         tab.setAttribute('aria-selected', String(Number(tab.dataset.level) === level));

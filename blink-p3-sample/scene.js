@@ -108,6 +108,17 @@ export const DEFAULTS = Object.freeze({
   wobbleOn: false, textureShiftOn: false, invertOddNormals: false,
 });
 
+// Optional extras a level's settings can add (Level 4 uses them; others leave them out):
+//   onStart({ gl, camera })      called once, after loading, before the first frame
+//   onFrame(seconds)             called at the start of every frame (e.g. move the camera)
+//   shipPath(seconds) -> mat4    where the ship is (default: still, at the center)
+//   lightPosition(seconds)       overrides where the sun / main light is
+//   showSatellite: false         hide the orbiting satellite
+//   drawExtras({ gl, view, projection, cameraPosition, seconds, skyboxTexture })
+//                                draw more things after the sky (e.g. the black hole)
+//   renderTarget                 an object with begin(width, height) and end(): the frame
+//                                is drawn between them (e.g. Level 4's bloom post-process)
+
 // Set by startScene(): returns the current level's settings, every frame.
 let getSettings = () => DEFAULTS;
 
@@ -182,6 +193,9 @@ async function main() {
     if (window.parent !== window) window.parent.postMessage({ level: n }, '*');
     else location.href = `level${n}.html`;
   });
+
+  // Let the level set up its own extras (e.g. Level 4's black hole).
+  getSettings().onStart?.({ gl, camera });
 
   // Step 4: everything is ready, so start drawing.
   requestAnimationFrame(render);
@@ -260,7 +274,7 @@ function deleteModel(model) {
 // -----------------------------------------------------------------------------
 // Keep the camera view across page reloads (per browser tab, via sessionStorage)
 // -----------------------------------------------------------------------------
-const VIEW_KEY = 'extravaganza-camera';
+const VIEW_KEY = `extravaganza-camera:${location.pathname}`; // one saved view per level page
 
 function saveCameraView() {
   try {
@@ -377,9 +391,10 @@ function render(timeMs) {
   // --- Where everything is this frame ---
   // The loader already centered the model and scaled it to fit in [-1, 1],
   // so the ship's model matrix is the identity.
-  const shipMatrix = mat4.create();
   // This level's settings for this frame (see startScene).
   const s = getSettings();
+  s.onFrame?.(seconds);
+  const shipMatrix = s.shipPath ? s.shipPath(seconds) : mat4.create();
   if (s.wobbleOn) {
     // I had to mess around with these values to match the sway with the up down
     const phase = 2 * seconds * Math.PI; // A wobble is like a puppet finger dance so up and down and side to side rotation
@@ -398,33 +413,37 @@ function render(timeMs) {
     : colorToRgb(s.sunColor, s.sunIntensity);
   const starColor = s.starOn ? colorToRgb(s.starColor, s.starIntensity) : [0, 0, 0];
 
-  const sunPosition = specialSun
-    ? specialSun.getPositionAtAngle(
-      specialSun.angle + sunRotationDegrees)
-    : getSunPosition(s.sunAngle, s.sunHeight);
+  const sunPosition = s.lightPosition
+    ? s.lightPosition(seconds)
+    : specialSun
+      ? specialSun.getPositionAtAngle(specialSun.angle + sunRotationDegrees)
+      : getSunPosition(s.sunAngle, s.sunHeight);
+  const showSatellite = s.showSatellite !== false;
   const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
   const lightViewProjection = getLightViewProjection(sunPosition);
-  const objects = [
-    { model: currentModel, matrix: shipMatrix },
-    { model: satellite, matrix: satelliteMatrix },
-  ];
+  const objects = [{ model: currentModel, matrix: shipMatrix }];
+  if (showSatellite) objects.push({ model: satellite, matrix: satelliteMatrix });
 
   // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
-  shadowMap.begin(lightViewProjection, seconds, s.pulseX, s.pulseY, s.pulseZ);
-  for (const { model, matrix } of objects) {
-    shadowMap.drawObject(model.vao, model.indexCount, matrix);
+  // Skipped when nothing would use it.
+  if (shadowsOn) {
+    shadowMap.begin(lightViewProjection, seconds, s.pulseX, s.pulseY, s.pulseZ);
+    for (const { model, matrix } of objects) {
+      shadowMap.drawObject(model.vao, model.indexCount, matrix);
+    }
+    shadowMap.end();
   }
-  shadowMap.end();
 
   // --- PASS 2: the scene from the camera ---
   resizeCanvasToDisplaySize(gl.canvas);
+  s.renderTarget?.begin(gl.canvas.width, gl.canvas.height); // e.g. draw offscreen for bloom
   gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
   gl.clearColor(...BACKGROUND_COLOR);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
   const view = camera.getViewMatrix();
   const aspect = gl.canvas.width / gl.canvas.height;
-  const projection = mat4.perspective(mat4.create(), FIELD_OF_VIEW, aspect, 0.05, 100);
+  const projection = mat4.perspective(mat4.create(), FIELD_OF_VIEW, aspect, 0.05, 400); // far enough for Level 4
   const cameraPosition = camera.getPosition();
 
   gl.useProgram(program);
@@ -467,7 +486,7 @@ function render(timeMs) {
   const texture2 = getPickedTexture(s.texture2);
   const blend = texture2 ? s.blend : 0;
   drawObject(currentModel, shipMatrix, texture1, texture2, blend, s.textureShiftOn);
-  drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
+  if (showSatellite) drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
   if (specialSun && sunOn) {
     specialSun.draw(view, projection, seconds, s.invertColors,
       s.pulseX, s.pulseY, s.pulseZ, s.cycleSunColors, sunPosition);
@@ -479,6 +498,10 @@ function render(timeMs) {
     vec3.subtract(vec3.create(), sunPosition, cameraPosition));
   const skySunColor = specialSun ? [0, 0, 0] : (sunOn ? sunColor : [0, 0, 0]);
   skybox.draw(view, projection, seconds, sunDirection, skySunColor);
+
+  // Anything extra the level draws on top of the sky (e.g. Level 4's black hole).
+  s.drawExtras?.({ gl, view, projection, cameraPosition, seconds, skyboxTexture: skybox.texture });
+  s.renderTarget?.end(); // e.g. add the bloom glow and show the result on screen
 
   requestAnimationFrame(render);
 }

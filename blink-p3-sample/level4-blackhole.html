@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Level 4: Black hole | Extravaganza</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body data-level="4">
+  <canvas id="canvas"></canvas>
+
+  <div id="panel">
+    <select id="model-select" aria-label="Model">
+      <option value="ranger" selected>Ranger</option>
+      <option value="ship">Ship</option>
+      <option value="spot">Spot</option>
+      <option value="teapot">Teapot</option>
+    </select>
+    <button id="reset-view" type="button">Reset view</button>
+    <button type="button" data-view="hole" aria-pressed="true">Hole view</button>
+    <button type="button" data-view="ship" aria-pressed="false">Ship view</button>
+    <div id="status" hidden></div>
+  </div>
+
+  <div id="credits">
+    <a href="https://skfb.ly/o8vEr" target="_blank" rel="noopener">Interstellar Ranger One</a> by Max Vizell
+    (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), textures combined into one atlas
+    · Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
+    · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
+  </div>
+
+  <div id="error" hidden></div>
+
+  <!-- gl-matrix is a classic script: it runs first and creates the global `glMatrix`.
+       Module scripts (below) always run after classic scripts like this one. -->
+  <script src="lib/gl-matrix-min.js"></script>
+  <script type="module" src="level4-blackhole.js"></script>
+</body>
+</html>

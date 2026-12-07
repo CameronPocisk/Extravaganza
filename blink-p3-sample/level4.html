@@ -17,9 +17,12 @@
       <option value="teapot">Teapot</option>
     </select>
     <button id="reset-view" type="button">Reset view</button>
+    <button type="button" data-view="hole" aria-pressed="true">Hole view</button>
+    <button type="button" data-view="ship" aria-pressed="false">Ship view</button>
     <div id="status" hidden></div>
   </div>
 
+  <!-- Shader effects from Level 3 (Cameron's), wired up in level4.js. -->
   <form id="controls" onsubmit="return false">
     <fieldset>
       <legend>Shader</legend>
@@ -33,22 +36,20 @@
         <label>Y <input id="pulse-y" type="checkbox"></label>
         <label>Z <input id="pulse-z" type="checkbox"></label>
       </div>
-      <label>Cycle sun colors <input id="sun-cycle-on" type="checkbox"></label>
-      <label>Sun speed
-        <input id="sun-rotation-speed" type="range" min="0" max="100" step="0.1">
-      </label>
     </fieldset>
   </form>
 
   <div id="credits">
-    Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
-    · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
-    · <a href="https://skfb.ly/o8vEr" target="_blank" rel="noopener">Interstellar Ranger One</a> by Max Vizell
+    <a href="https://skfb.ly/o8vEr" target="_blank" rel="noopener">Interstellar Ranger One</a> by Max Vizell
     (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), textures combined into one atlas
+    · Spot: <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/" target="_blank" rel="noopener">Keenan Crane</a>
+    · Teapot: <a href="https://graphics.cs.utah.edu/courses/cs4600/fall2026/?prj=4" target="_blank" rel="noopener">Univ. of Utah CS 4600</a>
   </div>
 
   <div id="error" hidden></div>
 
+  <!-- gl-matrix is a classic script: it runs first and creates the global `glMatrix`.
+       Module scripts (below) always run after classic scripts like this one. -->
   <script src="lib/gl-matrix-min.js"></script>
   <script type="module" src="level4.js"></script>
 </body>

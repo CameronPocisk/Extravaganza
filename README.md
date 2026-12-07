@@ -8,7 +8,7 @@ This project is a spaceship light show where a ship goes from a plain textured m
 Team Members: Aditya Pawar, Cameron Pocisk
 
 - **Live app:** https://extravaganza-p7prska8k-pociskcd-6700.vercel.app
-- **Demo video:** <!-- TODO: YouTube link -->
+- **Demo video:** (https://youtu.be/JUspN6g4AR4)
 - **Source code:** https://github.com/CameronPocisk/Extravaganza 
 
 Everything is drawn with WebGL2 and our own GLSL shaders- no three.js or any other graphics libraries.
@@ -150,11 +150,11 @@ by Cameron
 ![Level 3](docs/images/04-level3-effects.jpg)
 ![Level 3 inverted](docs/images/05-level3-inverted.jpg)
 
-Level 3 is where I added shader and animation effects that give the scene a more exaggerated, animated look. The checkboxes let you turn each effect on and off, so you can compare the result with the regular textured model.
+Level 3 is where I added the shader effects that give the scene a more exaggerated, animated look. The checkboxes let you turn each effect on and off, so you can compare the result with the regular textured model.
 
 - **Invert colors** To do this, I changed the final color in the final fragment shader to be `1.0 - color`
-- **Invert odd normals** This one was pretty weird, but it was an odd idea I came up with since we had just learned about normals. It applies a lighting reversal to alternating vertex normals.
-- **Wobble** To do this, I hooked up a timer variable (very helpful for making cool effects) and used a sine function and some coefficients to make the ship bob up and down and tilt. This effect updates the ship's transform in the scene code.
+- **Invert odd normals** This one was pretty weird but just an odd Idea I came up with since we just learned aout normals. It just applies a light reveral to all of the odd normals
+- **Wobble** To do this, I hooked up a timer variable (Very helpful for making cool effects) and then using a sin function and some coefficants I made it so that it kinda dances with the rotation and height effect. I know this is usually done in our code outside the shader, but this is what I came up with for inside the shader.
 - **Shift texture** This offsets the texture coordinates over time, so the texture appears to slide across the model.
 - **Pulse X/Y/Z** scales the model along the selected axes with a sine wave. Choosing one axis makes the deformation easier to see; enabling all three makes the object expand and contract together.
 - **Cycle sun colors** Another example of using the time variable. The light coming off of the sun is changed based on this value which is very apparent in level 3.
@@ -214,16 +214,19 @@ To get the audio to work, I looked up examples for playing a song in a web page 
 
 Once I got the audio to play, I wanted the visuals to react to it too. Here's how that part works:
 
-Once the song loads and the sync setting is enabled, I hooked it up to code that measures the song's loudness in short 50-millisecond windows. It then smoothly adjusts the brightness of the light based on the song. The loudness also changes the sun's rotation speed (which is not really visible because of the awesome black hole Adi created), and it changes the brightness of the disk and the light it produces. I kept an option to turn off syncing so they behave normally without the song driving them. The loudness is calculated from the decoded song, then smoothed during playback so the changes aren't abrupt. **Sun speed** sets the maximum rotation speed, and even quiet parts keep the disk moving slowly. The color cycle runs independently of the song.
+Once the song loads and the sync setting is enabled, I hooked it up to some code I wrote to get the loudness of the song every few MS, it then find a way to smoothly adjust the brightness of the light based on the current song and suns state.
+
+The loudness thing changes the sun speed rotation (Which is not really visible due to the awesomeness of the back hole created by adi), and it also changed the brightness it produces. I kept a way in to not sync the song so they behave normally when the song is off. 
 
 **Flying Nyan Cats** 
 by Cameron
 I noticed that there was an orbiting cube from level 1 and I wanted to replace it with a bunch of random Nyan Cats (Don't ask haha). I looked online and found a model which I then credited, and turned into an obj. The OBJ loader can then load the cat using the same code that was there to load the previous objs.
 
-Every cat has a random orbit around the ship. I made a way to randomize the orbit based on the one from Level 1, which kind of worked, but I had to ask AI for help to make sure it was working right and the cats were facing the right way.
+Every cat has a random orbit from the ship, I made a way to randomize the orbit from level 1 which knda worked but I had to ask AI for help to make sure it was working right and they were facing the right way and stuff.
 
 I think that this really elevated the scene, especially with the music it really turned up the ridiculousness of the whole project (especially in contrast to the interstellar stuff) which is exactly what I was looking for (Sorry Adi hehe!)
 
+I also want to note that I took the WASD movement code was pulled from the project 2, and I asked AI to make the movements more smooth.
 
 ## 3. How the black hole works
 
@@ -268,11 +271,11 @@ If we had more time I'd want the black hole to actually spin (a spinning black h
 by Cameron
 
 My list (ordered) of future improvements
-- Improve the performance. This is always interesting to me, to try to push the performance of this crazy program to the limit.
+- Improve the performance. This is always interesting to me to tryu to push the performance of this crazy program to the limit. 
 - Add more shader effects / shaders
   Add a way to change the texture of any object any other texture (like the brick examples we saw in class)
-  Do more with lighting. The only 'advanced' lighting stuff I did was the colorful sun found in Level 3. I really want to try to make some spotlights or halos or stuff like that.
-  The final shader effect that I would like to do is cell shading, which looked really cool.
+  Do more with lighting. The only 'advanced' lighting stuff I did was the colorful sun found in lvl 3. I really want to try to make som espotlight or halos or stuff like that. 
+  Final shader effect taht I would like to do is the cell shading stuff which looked really cool.
 - Make the effects sync in better with the song. Have more control over when effects happen and which effects happen rather than just listing to the volume of the song (Which is like always full blast).
 
 ## 5. How we made the assets
@@ -299,7 +302,7 @@ I used Claude as a coding assistant on this project. Everything in my parts is a
 
 **Cameron:**
 
-I used Codex to help make the basic structure for some of the shaders and hook up the shader variables with the JavaScript WebGL programs. When I was having trouble implementing some of the unusual shaders, I asked for debugging assistance. I also used it to help implement the Nyan Cat object after I found it online. I had AI add the toggle UI so I could use those variables in the main part of the code, since I wanted to focus on the shader work rather than the UI.
+I used Codex to help make the basic structure for some of the shaders, and hook up the shader variables with the javascript gl programs. Additionally, when I was having trouble implementing some of the wacky shaders, I would ask for some debugging assistance. I also used it to implement the nyan Cat object after I found it online. I also had AI add the toggle UI which allowed me to use those vars in the main part of the code (since I wanted to foucus on the shader work rather than UI stuff)
 
 ## 7. Credits
 

@@ -21,6 +21,7 @@ import {
 import { Skybox } from './skybox.js';
 import { ShadowMap } from './shadows.js';
 import { SpecialSun } from './spcialSun.js';
+import { SongAudio } from './song-audio.js';
 import basicVertexSource from './shaders/basic.vert.js';
 import basicFragmentSource from './shaders/basic.frag.js';
 
@@ -49,11 +50,30 @@ export const TEXTURES = {
   spot:   'models/spot_texture.png',
 };
 
-// The small satellite that orbits through the sunlight and casts shadows.
+// The Nyan Cats orbiting the ship and casting shadows.
 const SATELLITE_COUNT = 7;
 const SATELLITE_SIZE = 0.13;
 const SATELLITE_ORBIT_RADIUS = 2.1;
-const SATELLITE_ORBIT_SECONDS = 12;   // time for one lap
+// Pick each cat's orbital plane and motion once so it stays stable and smooth.
+const SATELLITE_ORBITS = Array.from({ length: SATELLITE_COUNT }, createRandomOrbit);
+
+function createRandomOrbit() {
+  const angle = Math.random() * 2 * Math.PI;
+  const vertical = Math.random() * 2 - 1;
+  const horizontal = Math.sqrt(1 - vertical * vertical);
+  const normal = [horizontal * Math.cos(angle), vertical, horizontal * Math.sin(angle)];
+  const reference = Math.abs(vertical) > 0.95 ? [1, 0, 0] : [0, 1, 0];
+  const axis = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), normal, reference));
+  const across = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), normal, axis));
+  return {
+    axis: Array.from(axis),
+    across: Array.from(across),
+    phase: Math.random() * 2 * Math.PI,
+    direction: Math.random() < 0.5 ? -1 : 1,
+    lapSeconds: 8 + Math.random() * 10,
+    radius: SATELLITE_ORBIT_RADIUS * (0.82 + Math.random() * 0.36),
+  };
+}
 
 // Must match the layout(location = N) numbers in shaders/basic.vert.js.
 const ATTRIB = { position: 0, normal: 1, texCoord: 2 };
@@ -87,6 +107,10 @@ let camera;          // OrbitCamera from helpers.js
 let skybox;          // Skybox from skybox.js (star field)
 let shadowMap;       // ShadowMap from shadows.js (scene depth seen from the sun)
 let satellite;       // shared Nyan Cat mesh for the orbiting copies
+let songAudio = null;
+let songAudioFailed = false;
+let audioReactiveWasEnabled = false;
+let smoothedSongLoudness = 0;
 let currentModel = null; // what render() draws: { vao, indexCount, texture, hasUVs, buffers }
 let previousFrameTimeMs = null;
 let sunRotationDegrees = 0;
@@ -105,7 +129,7 @@ export const DEFAULTS = Object.freeze({
   texture: 'model', texture2: 'none', blend: 0.5,
   invertColors: false,
   pulseX: true, pulseY: true, pulseZ: true, cycleSunColors: true, sunRotationSpeed: 0,
-  wobbleOn: false, textureShiftOn: false, invertOddNormals: false,
+  wobbleOn: false, textureShiftOn: false, invertOddNormals: false, audioReactiveSun: false,
 });
 
 // Set by startScene(): returns the current level's settings, every frame.
@@ -152,6 +176,7 @@ async function main() {
   ]);
 
   camera = new OrbitCamera(canvas);
+  canvas.addEventListener('click', startSongFromSceneClick);
 
   // Step 1b: the star skybox, shadow map, and converted Nyan Cat model.
   [skybox, shadowMap, satellite] = await Promise.all([
@@ -185,6 +210,49 @@ async function main() {
 
   // Step 4: everything is ready, so start drawing.
   requestAnimationFrame(render);
+}
+
+function startSongFromSceneClick() {
+  if (!getSettings().audioReactiveSun || songAudio?.isPlaying) return;
+  if (songAudioFailed) {
+    songAudio = null;
+    songAudioFailed = false;
+  }
+  if (!songAudio) songAudio = new SongAudio('nyancat.mp3');
+  const audio = songAudio;
+
+  // Invoke play immediately in the click handler so browsers allow playback.
+  try {
+    Promise.resolve(audio.play()).catch((error) => {
+      if (songAudio !== audio) return;
+      songAudioFailed = true;
+      audio.pause();
+      setSongStatus(`Could not play Nyan Cat: ${error.message}. Manual sun speed is still available.`);
+    });
+  } catch (error) {
+    songAudioFailed = true;
+    setSongStatus(`Could not play Nyan Cat: ${error.message}. Manual sun speed is still available.`);
+    return;
+  }
+
+  setSongStatus('Loading the song loudness…');
+  audio.loadEnvelope().then(() => {
+    if (songAudio === audio && !songAudioFailed && getSettings().audioReactiveSun) {
+      setSongStatus('Nyan Cat is playing; sun speed follows the song loudness.');
+    }
+  }).catch((error) => {
+    if (songAudio !== audio) return;
+    songAudioFailed = true;
+    audio.pause();
+    setSongStatus(`Could not analyze Nyan Cat: ${error.message}. Manual sun speed is still available.`);
+  });
+}
+
+function setSongStatus(message) {
+  const status = document.getElementById('song-status');
+  if (!status) return;
+  status.textContent = message;
+  status.hidden = !message;
 }
 
 // -----------------------------------------------------------------------------
@@ -363,19 +431,12 @@ function getStarlightDirection(angleDegrees) {
   return normalizeArray([Math.sin(angle), -0.27, Math.cos(angle)]);
 }
 
-/**
- * The satellite orbits the ship in a circle that passes straight between the
- * ship and the sun once per lap, so its shadow sweeps across the hull.
- */
-function getSatelliteMatrix(sunPosition, seconds, index) {
-  const toSun = vec3.normalize(vec3.create(), sunPosition);
-  const side = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), toSun, [0, 1, 0]));
-  const across = vec3.cross(vec3.create(), side, toSun); // perpendicular to toSun, roughly "up"
-
-  const t = (seconds / SATELLITE_ORBIT_SECONDS) * 2 * Math.PI + index * 2 * Math.PI / SATELLITE_COUNT;
+/** Each cat follows its own randomly oriented circular plane around the ship. */
+function getSatelliteMatrix(seconds, orbit) {
+  const t = orbit.phase + orbit.direction * (seconds / orbit.lapSeconds) * 2 * Math.PI;
   const position = vec3.create();
-  vec3.scaleAndAdd(position, position, toSun, Math.cos(t) * SATELLITE_ORBIT_RADIUS);
-  vec3.scaleAndAdd(position, position, across, Math.sin(t) * SATELLITE_ORBIT_RADIUS);
+  vec3.scaleAndAdd(position, position, orbit.axis, Math.cos(t) * orbit.radius);
+  vec3.scaleAndAdd(position, position, orbit.across, Math.sin(t) * orbit.radius);
 
   const matrix = mat4.fromTranslation(mat4.create(), position);
   mat4.rotate(matrix, matrix, seconds * 0.8, [0.3, 1, 0.2]); // tumble slowly
@@ -420,7 +481,24 @@ function render(timeMs) {
     mat4.rotateZ(shipMatrix, shipMatrix, (tilt - 0.5) * 0.8);
   }
 
-  sunRotationDegrees = (sunRotationDegrees + deltaSeconds * s.sunRotationSpeed) % 360;
+  const audioReactiveSun = Boolean(s.audioReactiveSun) && !songAudioFailed;
+  if (!s.audioReactiveSun && audioReactiveWasEnabled) {
+    songAudio?.pause();
+    smoothedSongLoudness = 0;
+  }
+  audioReactiveWasEnabled = audioReactiveSun;
+
+  const targetLoudness = audioReactiveSun && songAudio?.isPlaying && songAudio.envelope
+    ? songAudio.loudnessAt(songAudio.currentTime)
+    : 0;
+  const smoothingSeconds = targetLoudness > smoothedSongLoudness ? 0.08 : 0.24;
+  const smoothing = 1 - Math.exp(-deltaSeconds / smoothingSeconds);
+  smoothedSongLoudness += (targetLoudness - smoothedSongLoudness) * smoothing;
+  // The slider is the maximum speed; quiet sections retain a gentle 10% drift.
+  const sunSpeed = audioReactiveSun
+    ? s.sunRotationSpeed * (0.1 + 0.9 * smoothedSongLoudness)
+    : s.sunRotationSpeed;
+  sunRotationDegrees = (sunRotationDegrees + deltaSeconds * sunSpeed) % 360;
   const specialSun = s.specialSun instanceof SpecialSun ? s.specialSun : null;
   const sunOn = s.sunOn;
   const shadowsOn = sunOn && s.shadowsOn;
@@ -433,8 +511,7 @@ function render(timeMs) {
     ? specialSun.getPositionAtAngle(
       specialSun.angle + sunRotationDegrees)
     : getSunPosition(s.sunAngle, s.sunHeight);
-  const satelliteMatrices = Array.from({ length: SATELLITE_COUNT }, (_, i) =>
-    getSatelliteMatrix(sunPosition, seconds, i));
+  const satelliteMatrices = SATELLITE_ORBITS.map((orbit) => getSatelliteMatrix(seconds, orbit));
   const lightViewProjection = getLightViewProjection(sunPosition);
   const objects = [{ model: currentModel, matrix: shipMatrix },
     ...satelliteMatrices.map((matrix) => ({ model: satellite, matrix }))];

@@ -444,28 +444,18 @@ function render(timeMs) {
     : colorToRgb(s.sunColor, s.sunIntensity);
   const starColor = s.starOn ? colorToRgb(s.starColor, s.starIntensity) : [0, 0, 0];
 
-<<<<<<< HEAD
   const sunPosition = s.lightPosition
     ? s.lightPosition(seconds)
     : specialSun
       ? specialSun.getPositionAtAngle(specialSun.angle + sunRotationDegrees)
       : getSunPosition(s.sunAngle, s.sunHeight);
   const showSatellite = s.showSatellite !== false;
-  const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
-  const lightViewProjection = getLightViewProjection(sunPosition);
-  const objects = [{ model: currentModel, matrix: shipMatrix }];
-  if (showSatellite) objects.push({ model: satellite, matrix: satelliteMatrix });
-=======
-  const sunPosition = specialSun
-    ? specialSun.getPositionAtAngle(
-      specialSun.angle + sunRotationDegrees)
-    : getSunPosition(s.sunAngle, s.sunHeight);
-  const satelliteMatrices = Array.from({ length: SATELLITE_COUNT }, (_, i) =>
-    getSatelliteMatrix(sunPosition, seconds, i));
+  const satelliteMatrices = showSatellite
+    ? Array.from({ length: SATELLITE_COUNT }, (_, i) => getSatelliteMatrix(sunPosition, seconds, i))
+    : [];
   const lightViewProjection = getLightViewProjection(sunPosition);
   const objects = [{ model: currentModel, matrix: shipMatrix },
     ...satelliteMatrices.map((matrix) => ({ model: satellite, matrix }))];
->>>>>>> ccdc61f6984139606690dabc48b25d44fa3f79ec
 
   // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
   // Skipped when nothing would use it.
@@ -529,11 +519,7 @@ function render(timeMs) {
   const texture2 = getPickedTexture(s.texture2);
   const blend = texture2 ? s.blend : 0;
   drawObject(currentModel, shipMatrix, texture1, texture2, blend, s.textureShiftOn);
-<<<<<<< HEAD
-  if (showSatellite) drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
-=======
   for (const matrix of satelliteMatrices) drawObject(satellite, matrix, null, null, 0);
->>>>>>> ccdc61f6984139606690dabc48b25d44fa3f79ec
   if (specialSun && sunOn) {
     specialSun.draw(view, projection, seconds, s.invertColors,
       s.pulseX, s.pulseY, s.pulseZ, s.cycleSunColors, sunPosition);

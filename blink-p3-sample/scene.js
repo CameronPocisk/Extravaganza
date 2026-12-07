@@ -36,6 +36,8 @@ const MODELS = {
   ship:   { obj: 'models/cube.obj',   texture: 'models/hull_panels.png' }, // placeholder ship
   spot:   { obj: 'models/spot.obj',   texture: 'models/spot_texture.png' },
   teapot: { obj: 'models/teapot.obj', texture: 'models/gold_plating.png' },
+  // "Interstellar Ranger One" by Max Vizell, CC BY 4.0. Converted to one texture atlas.
+  ranger: { obj: 'models/ranger/ranger.obj', texture: 'models/ranger/ranger_atlas.jpg' },
 };
 
 // Textures a level can put on the model by name (settings.texture / texture2).

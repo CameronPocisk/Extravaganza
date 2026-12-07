@@ -150,7 +150,16 @@ by Cameron
 ![Level 3](docs/images/04-level3-effects.jpg)
 ![Level 3 inverted](docs/images/05-level3-inverted.jpg)
 
-<!-- Cameron: Level 3 write-up goes here -->
+Level 3 is where I added shader and animation effects that give the scene a more exaggerated, animated look. The checkboxes let you turn each effect on and off, so you can compare the result with the regular textured model.
+
+- **Invert colors** To do this, I changed the final color in the final fragment shader to be `1.0 - color`
+- **Invert odd normals** This one was pretty weird, but it was an odd idea I came up with since we had just learned about normals. It applies a lighting reversal to alternating vertex normals.
+- **Wobble** To do this, I hooked up a timer variable (very helpful for making cool effects) and used a sine function and some coefficients to make the ship bob up and down and tilt. This effect updates the ship's transform in the scene code.
+- **Shift texture** This offsets the texture coordinates over time, so the texture appears to slide across the model.
+- **Pulse X/Y/Z** scales the model along the selected axes with a sine wave. Choosing one axis makes the deformation easier to see; enabling all three makes the object expand and contract together.
+- **Cycle sun colors** Another example of using the time variable. The light coming off of the sun is changed based on this value which is very apparent in level 3.
+
+The vertex shader handles the position, normal and texture-coordinate effects. The fragment shader handles color inversion and the animated sun color. Level 4 reuses these controls on the ship while it flies around the black hole.
 
 ### Level 4
 by Adi (black hole, lights, cameras) and Cameron (music)
@@ -196,9 +205,24 @@ mat4.rotateZ(m, m, -ORBIT.bank);                                  // lean into t
 
 **Cameras:** Hole view is the normal orbit camera but zoomed way out. Ship view moves the camera's target onto the ship every frame and puts the camera behind it- but if you drag, it keeps your angle, so you can look around the ship while it flies.
 
-**Music** by Cameron
+**Music**
+by Cameron
 
-<!-- Cameron: music write-up goes here -->
+The song creator has a website where you can download the song: [Nyan Cat song](https://aidn.jp/nyancatsong/). I put the audio file in the project folder and credited the artist below.
+
+To get the audio to work, I looked up examples for playing a song in a web page and implemented that. Then I had AI help connect it to the UI and save the user's preferences.
+
+Once I got the audio to play, I wanted the visuals to react to it too. Here's how that part works:
+
+Once the song loads and the sync setting is enabled, I hooked it up to code that measures the song's loudness in short 50-millisecond windows. It then smoothly adjusts the brightness of the light based on the song. The loudness also changes the sun's rotation speed (which is not really visible because of the awesome black hole Adi created), and it changes the brightness of the disk and the light it produces. I kept an option to turn off syncing so they behave normally without the song driving them. The loudness is calculated from the decoded song, then smoothed during playback so the changes aren't abrupt. **Sun speed** sets the maximum rotation speed, and even quiet parts keep the disk moving slowly. The color cycle runs independently of the song.
+
+**Flying Nyan Cats** 
+by Cameron
+I noticed that there was an orbiting cube from level 1 and I wanted to replace it with a bunch of random Nyan Cats (Don't ask haha). I looked online and found a model which I then credited, and turned into an obj. The OBJ loader can then load the cat using the same code that was there to load the previous objs.
+
+Every cat has a random orbit around the ship. I made a way to randomize the orbit based on the one from Level 1, which kind of worked, but I had to ask AI for help to make sure it was working right and the cats were facing the right way.
+
+I think that this really elevated the scene, especially with the music it really turned up the ridiculousness of the whole project (especially in contrast to the interstellar stuff) which is exactly what I was looking for (Sorry Adi hehe!)
 
 
 ## 3. How the black hole works
@@ -243,8 +267,13 @@ If we had more time I'd want the black hole to actually spin (a spinning black h
 
 by Cameron
 
-<!-- Cameron: write-up goes here -->
-
+My list (ordered) of future improvements
+- Improve the performance. This is always interesting to me, to try to push the performance of this crazy program to the limit.
+- Add more shader effects / shaders
+  Add a way to change the texture of any object any other texture (like the brick examples we saw in class)
+  Do more with lighting. The only 'advanced' lighting stuff I did was the colorful sun found in Level 3. I really want to try to make some spotlights or halos or stuff like that.
+  The final shader effect that I would like to do is cell shading, which looked really cool.
+- Make the effects sync in better with the song. Have more control over when effects happen and which effects happen rather than just listing to the volume of the song (Which is like always full blast).
 
 ## 5. How we made the assets
 
@@ -258,8 +287,7 @@ by Cameron
 That took it from about 250 MB of textures down to under 1 MB!
 
 ### The Nyan Cat (by Cameron)
-
-<!-- Cameron: write-up goes here -->
+I found the model online, used a converter to change it from a glb to an obj, and asked Codex to use it like the other obj models in the project. 
 
 
 ## 6. AI Disclosure
@@ -271,8 +299,7 @@ I used Claude as a coding assistant on this project. Everything in my parts is a
 
 **Cameron:**
 
-<!-- Cameron: write-up goes here -->
-
+I used Codex to help make the basic structure for some of the shaders and hook up the shader variables with the JavaScript WebGL programs. When I was having trouble implementing some of the unusual shaders, I asked for debugging assistance. I also used it to help implement the Nyan Cat object after I found it online. I had AI add the toggle UI so I could use those variables in the main part of the code, since I wanted to focus on the shader work rather than the UI.
 
 ## 7. Credits
 

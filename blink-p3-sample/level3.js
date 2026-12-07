@@ -6,6 +6,9 @@ const SETTINGS_KEY = 'extravaganza-level3';
 const settings = { ...DEFAULTS, ...loadSavedSettings() };
 settings.specialSun = new SpecialSun();
 const invertCheckbox = document.getElementById('invert-colors');
+const invertOddNormalsCheckbox = document.getElementById('invert-odd-normals');
+const wobbleCheckbox = document.getElementById('wobble-on');
+const textureShiftCheckbox = document.getElementById('texture-shift-on');
 const pulseXCheckbox = document.getElementById('pulse-x');
 const pulseYCheckbox = document.getElementById('pulse-y');
 const pulseZCheckbox = document.getElementById('pulse-z');
@@ -13,6 +16,9 @@ const sunCycleCheckbox = document.getElementById('sun-cycle-on');
 const sunRotationSlider = document.getElementById('sun-rotation-speed');
 
 invertCheckbox.checked = settings.invertColors;
+invertOddNormalsCheckbox.checked = settings.invertOddNormals;
+wobbleCheckbox.checked = settings.wobbleOn;
+textureShiftCheckbox.checked = settings.textureShiftOn;
 pulseXCheckbox.checked = settings.pulseX;
 pulseYCheckbox.checked = settings.pulseY;
 pulseZCheckbox.checked = settings.pulseZ;
@@ -21,6 +27,9 @@ sunRotationSlider.value = settings.sunRotationSpeed;
 
 for (const [checkbox, setting] of [
   [invertCheckbox, 'invertColors'],
+  [invertOddNormalsCheckbox, 'invertOddNormals'],
+  [wobbleCheckbox, 'wobbleOn'],
+  [textureShiftCheckbox, 'textureShiftOn'],
   [pulseXCheckbox, 'pulseX'],
   [pulseYCheckbox, 'pulseY'],
   [pulseZCheckbox, 'pulseZ'],
@@ -43,6 +52,9 @@ function saveSettings() {
   try {
     sessionStorage.setItem(SETTINGS_KEY, JSON.stringify({
       invertColors: settings.invertColors,
+      invertOddNormals: settings.invertOddNormals,
+      wobbleOn: settings.wobbleOn,
+      textureShiftOn: settings.textureShiftOn,
       pulseX: settings.pulseX,
       pulseY: settings.pulseY,
       pulseZ: settings.pulseZ,

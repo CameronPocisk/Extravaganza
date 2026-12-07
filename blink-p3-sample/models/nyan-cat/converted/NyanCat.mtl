@@ -1,0 +1,83 @@
+newmtl material_1
+Kd 1 1 1
+map_Kd texture_6.png
+
+newmtl material_5
+Kd 1 1 1
+map_Kd texture_22.png
+
+newmtl material_4
+Kd 1 1 1
+map_Kd texture_18.png
+
+newmtl material_7
+Kd 1 1 1
+map_Kd texture_29.png
+
+newmtl material_8
+Kd 1 1 1
+map_Kd texture_2.png
+
+newmtl material_0
+Kd 1 1 1
+map_Kd texture_2.png
+
+newmtl material_3
+Kd 1 1 1
+map_Kd texture_14.png
+
+newmtl material_2
+Kd 1 1 1
+map_Kd texture_10.png
+
+newmtl material_6
+Kd 1 1 1
+map_Kd texture_25.png
+
+newmtl material_9
+Kd 1 1 1
+map_Kd texture_32.png
+
+newmtl material_10
+Kd 1 1 1
+map_Kd texture_35.png
+
+newmtl material_11
+Kd 1 1 1
+map_Kd texture_38.png
+
+newmtl material_12
+Kd 1 1 1
+map_Kd texture_22.png
+
+newmtl material_13
+Kd 1 1 1
+map_Kd texture_22.png
+
+newmtl material_14
+Kd 1 1 1
+map_Kd texture_42.png
+
+newmtl material_15
+Kd 1 1 1
+map_Kd texture_42.png
+
+newmtl material_16
+Kd 1 1 1
+map_Kd texture_42.png
+
+newmtl material_17
+Kd 1 1 1
+map_Kd texture_42.png
+
+newmtl material_18
+Kd 1 1 1
+map_Kd texture_42.png
+
+newmtl material_19
+Kd 1 1 1
+map_Kd texture_42.png
+
+newmtl material_20
+Kd 1 1 1
+map_Kd texture_42.png

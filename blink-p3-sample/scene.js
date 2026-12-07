@@ -50,8 +50,8 @@ export const TEXTURES = {
 };
 
 // The small satellite that orbits through the sunlight and casts shadows.
-const SATELLITE = { obj: 'models/cube.obj', texture: 'models/hull_panels.png' };
-const SATELLITE_SIZE = 0.22;          // scale of the cube (the ship is about 2 units wide)
+const SATELLITE_COUNT = 7;
+const SATELLITE_SIZE = 0.13;
 const SATELLITE_ORBIT_RADIUS = 2.1;
 const SATELLITE_ORBIT_SECONDS = 12;   // time for one lap
 
@@ -86,7 +86,7 @@ let uniforms;        // uniform locations, by name
 let camera;          // OrbitCamera from helpers.js
 let skybox;          // Skybox from skybox.js (star field)
 let shadowMap;       // ShadowMap from shadows.js (scene depth seen from the sun)
-let satellite;       // the orbiting cube, same shape as currentModel
+let satellite;       // shared Nyan Cat mesh for the orbiting copies
 let currentModel = null; // what render() draws: { vao, indexCount, texture, hasUVs, buffers }
 let previousFrameTimeMs = null;
 let sunRotationDegrees = 0;
@@ -153,11 +153,11 @@ async function main() {
 
   camera = new OrbitCamera(canvas);
 
-  // Step 1b: the star skybox, the shadow map and the satellite, all in parallel.
+  // Step 1b: the star skybox, shadow map, and converted Nyan Cat model.
   [skybox, shadowMap, satellite] = await Promise.all([
     Skybox.create(gl),
     ShadowMap.create(gl),
-    loadMesh(SATELLITE),
+    loadNyanCat(),
   ]);
 
   // Step 2: load the first model. `await` pauses main() here until the OBJ
@@ -245,9 +245,39 @@ function uploadModel(mesh, image) {
     vao,
     buffers,
     indexCount: mesh.indices.length,
-    texture: createTexture(gl, image),
+    groups: mesh.groups,
+    texture: image ? createTexture(gl, image) : null,
     hasUVs: mesh.hasUVs,
   };
+}
+
+async function loadNyanCat() {
+  const base = 'models/nyan-cat/converted/';
+  const [objText, mtlText] = await Promise.all([
+    loadText(`${base}NyanCat.obj`), loadText(`${base}NyanCat.mtl`),
+  ]);
+  const texturePaths = new Map();
+  let material = null;
+  for (const line of mtlText.split(/\r?\n/)) {
+    const parts = line.trim().split(/\s+/);
+    if (parts[0] === 'newmtl') material = parts.slice(1).join(' ');
+    else if (parts[0] === 'map_Kd' && material) texturePaths.set(material, `${base}${parts.slice(1).join(' ')}`);
+  }
+  const mesh = parseOBJ(objText);
+  const model = uploadModel(mesh, null);
+  model.materialTextures = new Map();
+  try {
+    await Promise.all([...new Set(mesh.groups.map((group) => group.material))]
+      .filter(Boolean).map(async (name) => {
+        const url = texturePaths.get(name);
+        if (!url) return;
+        model.materialTextures.set(name, createTexture(gl, await loadImage(url)));
+      }));
+  } catch (error) {
+    deleteModel(model);
+    throw error;
+  }
+  return model;
 }
 
 /** Free the GPU memory of a model we no longer draw. */
@@ -255,6 +285,7 @@ function deleteModel(model) {
   gl.deleteVertexArray(model.vao);
   model.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
   gl.deleteTexture(model.texture);
+  if (model.materialTextures) for (const texture of model.materialTextures.values()) gl.deleteTexture(texture);
 }
 
 // -----------------------------------------------------------------------------
@@ -336,12 +367,12 @@ function getStarlightDirection(angleDegrees) {
  * The satellite orbits the ship in a circle that passes straight between the
  * ship and the sun once per lap, so its shadow sweeps across the hull.
  */
-function getSatelliteMatrix(sunPosition, seconds) {
+function getSatelliteMatrix(sunPosition, seconds, index) {
   const toSun = vec3.normalize(vec3.create(), sunPosition);
   const side = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), toSun, [0, 1, 0]));
   const across = vec3.cross(vec3.create(), side, toSun); // perpendicular to toSun, roughly "up"
 
-  const t = (seconds / SATELLITE_ORBIT_SECONDS) * 2 * Math.PI;
+  const t = (seconds / SATELLITE_ORBIT_SECONDS) * 2 * Math.PI + index * 2 * Math.PI / SATELLITE_COUNT;
   const position = vec3.create();
   vec3.scaleAndAdd(position, position, toSun, Math.cos(t) * SATELLITE_ORBIT_RADIUS);
   vec3.scaleAndAdd(position, position, across, Math.sin(t) * SATELLITE_ORBIT_RADIUS);
@@ -402,12 +433,11 @@ function render(timeMs) {
     ? specialSun.getPositionAtAngle(
       specialSun.angle + sunRotationDegrees)
     : getSunPosition(s.sunAngle, s.sunHeight);
-  const satelliteMatrix = getSatelliteMatrix(sunPosition, seconds);
+  const satelliteMatrices = Array.from({ length: SATELLITE_COUNT }, (_, i) =>
+    getSatelliteMatrix(sunPosition, seconds, i));
   const lightViewProjection = getLightViewProjection(sunPosition);
-  const objects = [
-    { model: currentModel, matrix: shipMatrix },
-    { model: satellite, matrix: satelliteMatrix },
-  ];
+  const objects = [{ model: currentModel, matrix: shipMatrix },
+    ...satelliteMatrices.map((matrix) => ({ model: satellite, matrix }))];
 
   // --- PASS 1: shadow map (the scene's depth as the sun sees it) ---
   shadowMap.begin(lightViewProjection, seconds, s.pulseX, s.pulseY, s.pulseZ);
@@ -467,7 +497,7 @@ function render(timeMs) {
   const texture2 = getPickedTexture(s.texture2);
   const blend = texture2 ? s.blend : 0;
   drawObject(currentModel, shipMatrix, texture1, texture2, blend, s.textureShiftOn);
-  drawObject(satellite, satelliteMatrix, satellite.texture, null, 0);
+  for (const matrix of satelliteMatrices) drawObject(satellite, matrix, null, null, 0);
   if (specialSun && sunOn) {
     specialSun.draw(view, projection, seconds, s.invertColors,
       s.pulseX, s.pulseY, s.pulseZ, s.cycleSunColors, sunPosition);
@@ -507,6 +537,16 @@ function drawObject(model, modelMatrix, texture1, texture2, blend, textureShiftO
   gl.uniform1f(uniforms.uTextureBlend, blend);
 
   gl.bindVertexArray(model.vao);
-  gl.drawElements(gl.TRIANGLES, model.indexCount, gl.UNSIGNED_INT, 0);
+  if (model.materialTextures) {
+    for (const group of model.groups) {
+      const texture = model.materialTextures.get(group.material);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture ?? null);
+      gl.uniform1i(uniforms.uHasTexture, texture ? 1 : 0);
+      gl.drawElements(gl.TRIANGLES, group.count, gl.UNSIGNED_INT, group.start * 4);
+    }
+  } else {
+    gl.drawElements(gl.TRIANGLES, model.indexCount, gl.UNSIGNED_INT, 0);
+  }
   gl.bindVertexArray(null);
 }

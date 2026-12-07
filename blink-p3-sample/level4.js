@@ -60,7 +60,6 @@ const chase = { azimuthOffset: 0, lastAzimuth: 0 };
 const settings = {
   ...DEFAULTS,
   shadowsOn: false,          // the light sits inside the hole; nothing to cast onto
-  showSatellite: false,
   pulseX: false, pulseY: false, pulseZ: false,   // no Level 3 pulsing here
   ambient: 3,
   starIntensity: 0.9,
@@ -86,6 +85,7 @@ const settings = {
   },
 
   shipPath: getShipMatrix,
+  satellitePath: getCatMatrix,     // the Nyan Cats fly in a ring around the ship
 
   // The main light is the center of the hole.
   lightPosition: () => (blackHole ? blackHole.lightPosition : [0, 0, 0]),
@@ -144,6 +144,45 @@ function getShipMatrix(seconds) {
   mat4.rotateY(m, m, -angle);                                      // nose (+z) along the path
   mat4.rotateZ(m, m, -ORBIT.bank);                                 // lean into the turn
   return mat4.scale(m, m, [ORBIT.shipScale, ORBIT.shipScale, ORBIT.shipScale]);
+}
+
+// --- Nyan Cat escort -------------------------------------------------------------------
+
+const CATS = {
+  ringRadius: 2.6,     // world units from the ship's center
+  size: 0.45,          // the loaded cat is about 2 units long
+  rollSeconds: 9,      // time for the ring to roll once around the ship
+};
+
+/**
+ * Where cat number `index` (of `count`) is: evenly spaced in a ring around the ship,
+ * the ring slowly rolling around the ship's length. Each cat faces the way the ship
+ * flies (the cat model's head is toward +x) with its feet toward the ship, and bobs a little.
+ */
+function getCatMatrix(seconds, index, count) {
+  const ship = getShipMatrix(seconds);
+  const center = vec3.transformMat4(vec3.create(), [0, 0, 0], ship);
+  const forward = vec3.transformMat4(vec3.create(), [0, 0, 1], ship);
+  vec3.normalize(forward, vec3.subtract(forward, forward, center));
+  const side = vec3.normalize(vec3.create(), vec3.cross(vec3.create(), forward, [0, 1, 0]));
+  const up = vec3.cross(vec3.create(), side, forward);
+
+  const angle = (index / count) * 2 * Math.PI + (seconds / CATS.rollSeconds) * 2 * Math.PI;
+  const outward = vec3.create();
+  vec3.scaleAndAdd(outward, outward, side, Math.cos(angle));
+  vec3.scaleAndAdd(outward, outward, up, Math.sin(angle));
+  const bob = 0.25 * Math.sin(seconds * 2.5 + index * 1.7);
+  const position = vec3.scaleAndAdd(vec3.create(), center, outward, CATS.ringRadius + bob);
+  const across = vec3.cross(vec3.create(), forward, outward);
+
+  // Columns of the rotation: cat x -> forward (head first), cat y -> outward,
+  // cat z -> across.
+  const s = CATS.size;
+  return mat4.fromValues(
+    forward[0] * s, forward[1] * s, forward[2] * s, 0,
+    outward[0] * s, outward[1] * s, outward[2] * s, 0,
+    across[0] * s, across[1] * s, across[2] * s, 0,
+    position[0], position[1], position[2], 1);
 }
 
 // --- Camera views -----------------------------------------------------------------------

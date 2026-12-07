@@ -114,6 +114,8 @@ export const DEFAULTS = Object.freeze({
 //   shipPath(seconds) -> mat4    where the ship is (default: still, at the center)
 //   lightPosition(seconds)       overrides where the sun / main light is
 //   showSatellite: false         hide the orbiting satellite
+//   satellitePath(seconds, index, count) -> mat4
+//                                where each satellite (Nyan Cat) is, instead of circling the center
 //   drawExtras({ gl, view, projection, cameraPosition, seconds, skyboxTexture })
 //                                draw more things after the sky (e.g. the black hole)
 //   renderTarget                 an object with begin(width, height) and end(): the frame
@@ -451,7 +453,9 @@ function render(timeMs) {
       : getSunPosition(s.sunAngle, s.sunHeight);
   const showSatellite = s.showSatellite !== false;
   const satelliteMatrices = showSatellite
-    ? Array.from({ length: SATELLITE_COUNT }, (_, i) => getSatelliteMatrix(sunPosition, seconds, i))
+    ? Array.from({ length: SATELLITE_COUNT }, (_, i) => (s.satellitePath
+      ? s.satellitePath(seconds, i, SATELLITE_COUNT)
+      : getSatelliteMatrix(sunPosition, seconds, i)))
     : [];
   const lightViewProjection = getLightViewProjection(sunPosition);
   const objects = [{ model: currentModel, matrix: shipMatrix },

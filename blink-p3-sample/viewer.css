@@ -35,3 +35,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a;
 #error { position: absolute; inset: 0; margin: auto; width: min(560px, 90%); height: fit-content;
          padding: 16px; background: #5a1d1d; border: 1px solid #c44; border-radius: 6px;
          white-space: pre-wrap; font-family: ui-monospace, monospace; }
+
+/* Level 4 view buttons: highlight the active one */
+#panel button[aria-pressed="true"] { background: #3b4266; color: #fff; border: 1px solid #6b74a8; }

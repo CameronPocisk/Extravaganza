@@ -188,6 +188,9 @@ const MAX_ELEVATION = Math.PI / 2 - 0.01; // stop just short of straight up/down
 export class OrbitCamera {
   constructor(canvas) {
     this.canvas = canvas;
+    // Zoom limits. A level can change these (Level 4 needs to zoom out much further).
+    this.minDistance = MIN_DISTANCE;
+    this.maxDistance = MAX_DISTANCE;
     this._moveKeys = new Set();
     this._moveVelocity = vec3.create();
     this.reset();
@@ -270,7 +273,7 @@ export class OrbitCamera {
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.distance *= Math.exp(e.deltaY * 0.001);
-      this.distance = Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, this.distance));
+      this.distance = Math.min(this.maxDistance, Math.max(this.minDistance, this.distance));
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {

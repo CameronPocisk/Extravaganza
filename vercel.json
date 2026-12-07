@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/blink-p3-sample/index.html" },
+    { "source": "/:path((?!blink-p3-sample/).*)", "destination": "/blink-p3-sample/:path" }
+  ]
+}
